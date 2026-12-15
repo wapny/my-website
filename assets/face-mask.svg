@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="136" height="156" viewBox="0 0 136 156" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect id="Soft facial blend" width="136" height="156" fill="url(#paint0_radial_0_50)"/>
+<defs>
+<radialGradient id="paint0_radial_0_50" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(68 78) scale(68 78)">
+<stop stop-color="white"/>
+<stop offset="0.58" stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

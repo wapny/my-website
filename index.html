@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WAPNY® — Independent web design</title>
+  <meta name="description" content="WAPNY — independent web design. Work, services and process.">
+
+  <!-- Decide before first paint whether the intro plays (once per browser session). -->
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var seen = false;
+      try { seen = sessionStorage.getItem('wapny:intro-seen') === '1'; } catch (e) {}
+      // ?intro=1 replays the intro, ?intro=0 skips it (handy while developing)
+      var q = /[?&]intro=([01])/.exec(location.search);
+      if (q) seen = q[1] === '0';
+      if (!seen) {
+        root.classList.add('intro-on');
+        // failsafe: never leave the intro on screen if scripts fail to load
+        setTimeout(function () { root.classList.remove('intro-on'); }, 4000);
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&family=Instrument+Sans:wght@500&family=Instrument+Serif:ital@0;1&family=Manrope:wght@500&display=swap">
+  <link rel="preload" as="image" href="assets/portrait-venice.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- 1. Intro — one-off water splash screen (Figma 4:3) -->
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro__water"></div>
+    <div class="intro__shine"></div>
+    <span class="intro__letter" style="--x: 86; --y: 72; --i: 0"><span class="intro__glyph">W</span></span>
+    <span class="intro__letter" style="--x: 390; --y: 213; --i: 1"><span class="intro__glyph">A</span></span>
+    <span class="intro__letter" style="--x: 661; --y: 333; --i: 2"><span class="intro__glyph">P</span></span>
+    <span class="intro__letter" style="--x: 916; --y: 457; --i: 3"><span class="intro__glyph">N</span></span>
+    <span class="intro__letter" style="--x: 1180; --y: 579; --i: 4"><span class="intro__glyph">Y</span></span>
+  </div>
+
+  <main class="page">
+
+    <!-- 2. Hero — navigation + portrait (Figma 4:4) -->
+    <section class="hero" id="top" aria-label="Introduction">
+      <div class="hero__ripples" id="ripples" aria-hidden="true"></div>
+
+      <div class="hero__inner">
+        <header class="site-header">
+          <a class="site-header__logo" href="#top" aria-label="WAPNY — home">WAPNY®</a>
+          <a class="site-header__cta" href="#contact">Start a project <span aria-hidden="true">↗</span></a>
+        </header>
+
+        <div class="hero__body">
+          <nav class="hero__nav" aria-label="Primary">
+            <ul class="nav-list">
+              <li><a class="nav-link" href="#work">Work</a></li>
+              <li><a class="nav-link nav-link--tinted" href="#services">Services</a></li>
+              <li><a class="nav-link nav-link--tinted nav-link--last" href="#process">Process</a></li>
+            </ul>
+          </nav>
+
+          <figure class="portrait">
+            <div class="portrait__card">
+              <img class="portrait__img" src="assets/portrait-venice.png" alt="Portrait of the designer in front of the Doge's Palace, Venice" width="864" height="1536">
+              <!-- Head layer (Figma 38:4): masked face retouch, follows the cursor -->
+              <div class="portrait__head" id="portraitHead" aria-hidden="true">
+                <img class="portrait__img" src="assets/face-retouch.png" alt="" width="864" height="1536">
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <!-- Architectural continuation of the photo (Figma 27:4) -->
+        <div class="venice-ext" aria-hidden="true">
+          <div class="venice-ext__raccord">
+            <div class="venice-ext__stones">
+              <img src="assets/portrait-venice.png" alt="" width="864" height="1536">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Contact — slides up over the hero (Figma 35:61) -->
+    <section class="contact" id="contact" aria-labelledby="contactTitle">
+      <div class="contact__masthead reveal">
+        <div class="contact__masthead-row">
+          <div class="contact__identity"><span class="contact__wordmark">WAPNY®</span></div>
+          <p class="contact__section-label">CONTACT</p>
+          <div class="contact__discipline"><p>INDEPENDENT WEB DESIGN</p></div>
+        </div>
+        <div class="rule"></div>
+      </div>
+
+      <div class="contact__headline reveal">
+        <h2 id="contactTitle">Let’s work <em>together.</em></h2>
+        <div class="rule"></div>
+      </div>
+
+      <div class="contact__inquiry reveal">
+        <div class="contact__invitation">
+          <p class="contact__eyebrow">HAVE A PROJECT IN MIND?</p>
+          <p class="contact__copy">Tell me what you have in mind. A few words are enough to get started.</p>
+        </div>
+
+        <form class="inquiry" id="inquiryForm" novalidate>
+          <div class="inquiry__row">
+            <label class="field">
+              <span class="field__meta"><span class="field__label">NAME</span><span class="field__index">01</span></span>
+              <input class="field__input" type="text" name="name" placeholder="Your name" autocomplete="name" required>
+            </label>
+            <label class="field">
+              <span class="field__meta"><span class="field__label">CONTACT</span><span class="field__index">02</span></span>
+              <input class="field__input" type="text" name="contact" placeholder="Email or Telegram" autocomplete="email" required>
+            </label>
+          </div>
+          <label class="field field--project">
+            <span class="field__meta"><span class="field__label">PROJECT</span><span class="field__index">03</span></span>
+            <textarea class="field__input" name="project" rows="2" placeholder="A few words about your project"></textarea>
+          </label>
+          <div class="inquiry__submit">
+            <button class="send-btn" type="submit"><span>Send inquiry</span><span class="send-btn__arrow" aria-hidden="true">↗</span></button>
+            <p class="inquiry__privacy" id="inquiryStatus" aria-live="polite">By submitting this form, you consent to the processing of your personal data.</p>
+          </div>
+        </form>
+      </div>
+
+      <footer class="contact__footer reveal">
+        <div class="rule"></div>
+        <div class="contact__footer-row">
+          <p class="contact__tagline">DESIGN WITH PURPOSE. AN EYE FOR FORM.</p>
+          <p class="contact__copyright">© 2026</p>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script src="js/ripples-data.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

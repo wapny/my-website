@@ -1,0 +1,321 @@
+/* WAPNY — home page interactions. No dependencies. */
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  root.classList.add('js');
+
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  function clamp(v, min, max) { return v < min ? min : v > max ? max : v; }
+
+  /* ------------------------------------------------------------------
+     1. Intro — plays once per browser session (see inline script in <head>)
+     ------------------------------------------------------------------ */
+  function initIntro() {
+    var intro = document.getElementById('intro');
+    if (!intro || !root.classList.contains('intro-on')) return;
+
+    var reduce = reducedMotion.matches;
+    var HOLD = reduce ? 600 : 1700;     // when the fade-out starts
+    var FADE = reduce ? 250 : 420;      // fade-out duration (matches CSS)
+    var finished = false;
+    var timer;
+
+    try { sessionStorage.setItem('wapny:intro-seen', '1'); } catch (e) {}
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      intro.classList.add('is-leaving');
+      root.classList.add('intro-leaving');
+      setTimeout(function () {
+        root.classList.remove('intro-on', 'intro-leaving');
+        intro.remove();
+      }, FADE);
+      ['click', 'keydown', 'wheel', 'touchstart'].forEach(function (t) {
+        window.removeEventListener(t, skip);
+      });
+    }
+    function skip() { finish(); }
+
+    function start() {
+      intro.classList.add('is-playing');
+      timer = setTimeout(finish, HOLD);
+    }
+
+    // Any interaction skips the intro — never hold the visitor.
+    ['click', 'keydown', 'wheel', 'touchstart'].forEach(function (t) {
+      window.addEventListener(t, skip, { passive: true });
+    });
+
+    // Wait briefly for the display font so letters don't swap mid-animation.
+    if (document.fonts && document.fonts.load) {
+      var started = false;
+      var go = function () { if (!started) { started = true; start(); } };
+      document.fonts.load('500 100px "Cormorant Garamond"', 'WAPNY').then(go, go);
+      setTimeout(go, 350);
+    } else {
+      start();
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     2a. Portrait — the head gently follows the cursor
+     ------------------------------------------------------------------ */
+  function initHead() {
+    var head = document.getElementById('portraitHead');
+    if (!head) return;
+
+    var MAX_X = 4.5, MAX_Y = 2.5, MAX_R = 3.2; // design px / degrees
+    var cur = { x: 0, y: 0, r: 0 };
+    var tgt = { x: 0, y: 0, r: 0 };
+    var raf = 0;
+    var active = false;
+
+    function apply() {
+      head.style.setProperty('--hx', cur.x.toFixed(3));
+      head.style.setProperty('--hy', cur.y.toFixed(3));
+      head.style.setProperty('--hr', cur.r.toFixed(3));
+    }
+
+    function tick() {
+      var k = 0.075;
+      cur.x += (tgt.x - cur.x) * k;
+      cur.y += (tgt.y - cur.y) * k;
+      cur.r += (tgt.r - cur.r) * k;
+      apply();
+      if (Math.abs(tgt.x - cur.x) + Math.abs(tgt.y - cur.y) + Math.abs(tgt.r - cur.r) > 0.002) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+      }
+    }
+    function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+
+    function onMove(e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      var card = head.getBoundingClientRect();
+      // head centre ≈ centre of the face mask (183+68, 134+78 in a 463×666 card)
+      var cx = card.left + card.width * (251 / 463);
+      var cy = card.top + card.height * (212 / 666);
+      // normalise against the viewport; ease towards the edges
+      var nx = clamp((e.clientX - cx) / (window.innerWidth * 0.55), -1, 1);
+      var ny = clamp((e.clientY - cy) / (window.innerHeight * 0.6), -1, 1);
+      nx = Math.sin(nx * Math.PI / 2);
+      ny = Math.sin(ny * Math.PI / 2);
+      tgt.x = nx * MAX_X;
+      tgt.y = ny * MAX_Y;
+      tgt.r = nx * MAX_R;
+      kick();
+    }
+    function neutral() { tgt.x = tgt.y = tgt.r = 0; kick(); }
+
+    function update() {
+      var want = finePointer.matches && !reducedMotion.matches;
+      if (want === active) return;
+      active = want;
+      if (want) {
+        window.addEventListener('pointermove', onMove, { passive: true });
+        document.addEventListener('pointerleave', neutral);
+        window.addEventListener('blur', neutral);
+      } else {
+        window.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerleave', neutral);
+        window.removeEventListener('blur', neutral);
+        neutral();
+      }
+    }
+    update();
+    finePointer.addEventListener && finePointer.addEventListener('change', update);
+    reducedMotion.addEventListener && reducedMotion.addEventListener('change', update);
+  }
+
+  /* ------------------------------------------------------------------
+     2b. Hero lines — the Figma ripple paths sway like strings near the cursor
+     ------------------------------------------------------------------ */
+  function initRipples() {
+    var host = document.getElementById('ripples');
+    var hero = host && host.closest('.hero');
+    if (!host || !window.WAPNY_RIPPLES_SVG) return;
+
+    host.innerHTML = window.WAPNY_RIPPLES_SVG;
+    var svg = host.querySelector('svg');
+    if (!svg) return;
+    svg.removeAttribute('style');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var VW = 1440, VH = 930;
+    var NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
+
+    // Each path is "M x y C x y x y x y C …" — keep the base coordinates.
+    var lines = Array.prototype.map.call(svg.querySelectorAll('path'), function (el) {
+      var nums = (el.getAttribute('d').match(NUM) || []).map(Number);
+      var minY = Infinity, maxY = -Infinity;
+      for (var i = 1; i < nums.length; i += 2) {
+        if (nums[i] < minY) minY = nums[i];
+        if (nums[i] > maxY) maxY = nums[i];
+      }
+      return { el: el, base: nums, d0: el.getAttribute('d'), minY: minY, maxY: maxY, dirty: false };
+    });
+
+    var SX = 240;          // horizontal reach of the cursor (design px)
+    var SY = 115;          // vertical reach
+    var SWAY = 13;         // max string oscillation, design px
+    var PUSH = 9;          // lines part slightly around the cursor
+
+    var ptr = { x: VW / 2, y: VH / 2 };   // target (svg units)
+    var pos = { x: VW / 2, y: VH / 2 };   // smoothed
+    var last = null;
+    var energy = 0;        // grows with cursor speed, decays over time
+    var presence = 0, presenceTarget = 0;
+    var t = 0, prev = 0, raf = 0, active = false;
+
+    function build(line) {
+      var b = line.base, out = 'M' + b[0] + ' ' + fy(b[0], b[1]);
+      for (var i = 2; i < b.length; i += 6) {
+        out += 'C' + b[i] + ' ' + fy(b[i], b[i + 1]).toFixed(2) +
+               ' ' + b[i + 2] + ' ' + fy(b[i + 2], b[i + 3]).toFixed(2) +
+               ' ' + b[i + 4] + ' ' + fy(b[i + 4], b[i + 5]).toFixed(2);
+      }
+      return out;
+    }
+
+    // displaced y for a point of the base drawing
+    function fy(x, y) {
+      var dx = x - pos.x, dy = y - pos.y;
+      var gx = Math.exp(-(dx * dx) / (2 * SX * SX));
+      if (gx < 0.004) return y;
+      var gy = Math.exp(-(dy * dy) / (2 * SY * SY));
+      var sway = SWAY * energy * gx * gy * Math.sin(x * 0.019 - t * 4.2 + y * 0.012);
+      var push = PUSH * presence * gx * (dy / SY) * gy;
+      return y + sway + push;
+    }
+
+    function frame(now) {
+      var dt = prev ? Math.min((now - prev) / 1000, 0.05) : 0.016;
+      prev = now;
+      t += dt;
+
+      pos.x += (ptr.x - pos.x) * 0.1;
+      pos.y += (ptr.y - pos.y) * 0.1;
+      presence += (presenceTarget - presence) * 0.06;
+      energy *= Math.pow(0.35, dt);           // ≈ 65% lost per second
+
+      var reachTop = pos.y - SY * 3.2 - 20, reachBottom = pos.y + SY * 3.2 + 20;
+      var calm = energy < 0.003 && presence < 0.003;
+
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        var near = l.maxY > reachTop && l.minY < reachBottom;
+        if (near && !calm) {
+          l.el.setAttribute('d', build(l));
+          l.dirty = true;
+        } else if (l.dirty) {
+          l.el.setAttribute('d', l.d0);
+          l.dirty = false;
+        }
+      }
+
+      var settled = calm ||
+        (energy < 0.003 && Math.abs(ptr.x - pos.x) < 0.2 && Math.abs(ptr.y - pos.y) < 0.2 &&
+         Math.abs(presenceTarget - presence) < 0.003);
+
+      if (settled) { raf = 0; prev = 0; }
+      else raf = requestAnimationFrame(frame);
+    }
+    function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+    function toSvg(e) {
+      var r = svg.getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH };
+    }
+
+    function onMove(e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      var p = toSvg(e);
+      if (last) {
+        var speed = Math.hypot(p.x - last.x, p.y - last.y);
+        energy = Math.min(1, energy + speed * 0.0035);
+      }
+      last = p;
+      ptr.x = p.x; ptr.y = p.y;
+      presenceTarget = 1;
+      kick();
+    }
+    function onLeave() { presenceTarget = 0; last = null; kick(); }
+
+    function update() {
+      var want = finePointer.matches && !reducedMotion.matches;
+      if (want === active) return;
+      active = want;
+      if (want) {
+        hero.addEventListener('pointermove', onMove, { passive: true });
+        hero.addEventListener('pointerleave', onLeave);
+      } else {
+        hero.removeEventListener('pointermove', onMove);
+        hero.removeEventListener('pointerleave', onLeave);
+        energy = 0; presence = presenceTarget = 0;
+        lines.forEach(function (l) { if (l.dirty) { l.el.setAttribute('d', l.d0); l.dirty = false; } });
+      }
+    }
+    update();
+    finePointer.addEventListener && finePointer.addEventListener('change', update);
+    reducedMotion.addEventListener && reducedMotion.addEventListener('change', update);
+  }
+
+  /* ------------------------------------------------------------------
+     3. Layered transition — Contact rises over the sticky hero
+     ------------------------------------------------------------------ */
+  function initLayers() {
+    var page = document.querySelector('.page');
+    var contact = document.getElementById('contact');
+    if (!page || !contact) return;
+
+    var ticking = false;
+    function measure() {
+      ticking = false;
+      var top = contact.getBoundingClientRect().top;
+      var vh = window.innerHeight;
+      var p = clamp(1 - top / vh, 0, 1);
+      page.style.setProperty('--cover', p.toFixed(4));
+      if (p > 0.12) contact.classList.add('is-in');
+    }
+    function onScroll() {
+      if (!ticking) { ticking = true; requestAnimationFrame(measure); }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    measure();
+  }
+
+  /* ------------------------------------------------------------------
+     Contact form — front-end only for now (no backend yet)
+     ------------------------------------------------------------------ */
+  function initForm() {
+    var form = document.getElementById('inquiryForm');
+    var status = document.getElementById('inquiryStatus');
+    if (!form || !status) return;
+    var original = status.textContent;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) {
+        status.textContent = 'Please add your name and a way to reach you.';
+        var bad = form.querySelector(':invalid');
+        if (bad) bad.focus();
+        return;
+      }
+      status.textContent = 'Thank you — I’ll get back to you soon.';
+      form.reset();
+      setTimeout(function () { status.textContent = original; }, 6000);
+    });
+  }
+
+  initIntro();
+  initHead();
+  initRipples();
+  initLayers();
+  initForm();
+})();
