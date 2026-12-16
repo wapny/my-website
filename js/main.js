@@ -313,6 +313,95 @@
       requestAnimationFrame(step);
     }
     document.addEventListener('wapny:hero-enter', flow);
+
+    /* The Figma lines fade out (gradient stops ≈ 0) where the photo and the
+       nav sit on top of them. While that content is still hidden, those
+       gaps would read as white patches — so during the intro and the pause
+       the gaps are filled to the lines' usual strength, and each one fades
+       back to its original value together with the element above it. */
+    var FLOOR = .13;                     // the lines' usual minimum opacity
+    var gaps = [];                       // stops that were lifted
+    if (root.classList.contains('intro-on')) {
+      lines.forEach(function (l) {
+        var m = /url\(#([^)]+)\)/.exec(l.el.getAttribute('stroke') || '');
+        var grad = m && svg.getElementById ? svg.getElementById(m[1]) : null;
+        if (!grad) return;
+        Array.prototype.forEach.call(grad.querySelectorAll('stop'), function (stop) {
+          var o = parseFloat(stop.getAttribute('stop-opacity'));
+          if (isNaN(o) || o >= FLOOR) return;
+          var x = (parseFloat(stop.getAttribute('offset')) || 0) * VW;
+          gaps.push({ stop: stop, orig: o, x: x, y: lineYAt(l, x), delay: 0 });
+          stop.setAttribute('stop-opacity', FLOOR);
+        });
+      });
+    }
+
+    // y of a line near x, from the points of its base drawing
+    function lineYAt(l, x) {
+      var b = l.base, best = Infinity, y = (l.minY + l.maxY) / 2;
+      for (var i = 0; i + 1 < b.length; i += 2) {
+        var d = Math.abs(b[i] - x);
+        if (d < best) { best = d; y = b[i + 1]; }
+      }
+      return y;
+    }
+
+    function unveil() {
+      if (!gaps.length) return;
+      // same order and timing as the CSS entrance (.hero-enter, --enter)
+      var START = 2600, STEP = 260, DUR = 1300, PAD = 24;
+      var parts = [
+        ['.site-header__logo', 0], ['.site-header__cta', 1],
+        ['.nav-list > li:nth-child(1)', 2], ['.nav-list > li:nth-child(2)', 3],
+        ['.nav-list > li:nth-child(3)', 4], ['.portrait', 5], ['.venice-ext', 6]
+      ];
+      var box = svg.getBoundingClientRect();
+      var rects = [];
+      parts.forEach(function (p) {
+        var el = hero.querySelector(p[0]);
+        if (!el || !box.width) return;
+        var r = el.getBoundingClientRect();
+        if (!r.width) return;
+        rects.push({
+          l: (r.left - box.left) / box.width * VW - PAD, r: (r.right - box.left) / box.width * VW + PAD,
+          t: (r.top - box.top) / box.height * VH - PAD, b: (r.bottom - box.top) / box.height * VH + PAD,
+          delay: START + p[1] * STEP
+        });
+      });
+      // each gap follows the element over it (or, near the edges, the closest one)
+      gaps.forEach(function (g) {
+        var best = Infinity;
+        g.delay = START;
+        for (var i = 0; i < rects.length; i++) {
+          var q = rects[i];
+          var dx = Math.max(q.l - g.x, 0, g.x - q.r), dy = Math.max(q.t - g.y, 0, g.y - q.b);
+          var d = dx * dx + dy * dy;
+          if (d < best) { best = d; g.delay = q.delay; }
+        }
+      });
+
+      if (reducedMotion.matches) {       // content shows at once: so do the gaps
+        gaps.forEach(function (g) { g.stop.setAttribute('stop-opacity', g.orig); });
+        return;
+      }
+      var start = 0, last = 0;
+      gaps.forEach(function (g) { last = Math.max(last, g.delay + DUR); });
+      function step(now) {
+        if (!start) start = now;
+        var t = now - start;
+        for (var i = 0; i < gaps.length; i++) {
+          var g = gaps[i];
+          var k = clamp((t - g.delay) / DUR, 0, 1);
+          if (k <= 0 || g.done) continue;
+          k = 1 - Math.pow(1 - k, 3);    // ease-out, like the content
+          g.stop.setAttribute('stop-opacity', (FLOOR + (g.orig - FLOOR) * k).toFixed(4));
+          if (k >= 1) g.done = true;
+        }
+        if (t < last) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+    document.addEventListener('wapny:hero-enter', unveil);
   }
 
   /* ------------------------------------------------------------------
