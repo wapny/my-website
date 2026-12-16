@@ -12,48 +12,36 @@
 
   /* ------------------------------------------------------------------
      1. Intro — plays on every full page load (see inline script in <head>)
-        ≈5 s: calm water fades in, WAPNY surfaces as if seen through the
-        rippling surface, rests with a gentle shimmer, then sinks back into
-        the ripples and the intro dissolves into the hero.
-        One clock drives everything, so a skip can happen at any time.
+        ≈5 s: calm water fades in, WAPNY surfaces from the ripples, rests,
+        sinks back, and the intro dissolves into the hero.
+        The whole timeline is CSS (transform / opacity on the compositor);
+        JS only starts it, handles a skip and removes the intro at the end.
      ------------------------------------------------------------------ */
   function initIntro() {
     var intro = document.getElementById('intro');
     if (!intro || !root.classList.contains('intro-on')) return;
 
     var reduce = reducedMotion.matches;
-    var TOTAL = 5000;                   // full timeline, ms
+    var TOTAL = 5000;                   // matches the CSS timeline
     var FADE = reduce ? 300 : 420;      // skip / calm fade-out (matches CSS)
     var SKIP_EVENTS = ['click', 'keydown', 'wheel', 'touchstart'];
-
-    var water = intro.querySelector('.intro__water');
-    var base = intro.querySelector('.intro__layer--base');
-    var glint = intro.querySelector('.intro__layer--glint');
-    var soft = intro.querySelector('.intro__layer--soft');
-    var light = intro.querySelector('.intro__light');
-    var word = intro.querySelector('.intro__word:not(.intro__word--reflection)');
-    var mirror = intro.querySelector('.intro__word--reflection');
-    var refract = intro.querySelector('#introRefract');
-    var reflect = intro.querySelector('#introReflect');
-    var refractNoise = refract && refract.querySelector('feTurbulence');
-    var refractMap = refract && refract.querySelector('feDisplacementMap');
-    var reflectNoise = reflect && reflect.querySelector('feTurbulence');
-    var reflectMap = reflect && reflect.querySelector('feDisplacementMap');
-
-    var finished = false, raf = 0, t0 = 0, timer = 0;
+    var finished = false, timer = 0;
 
     function cleanup() {
-      cancelAnimationFrame(raf);
       clearTimeout(timer);
       root.classList.remove('intro-on', 'intro-leaving');
       intro.remove();
       SKIP_EVENTS.forEach(function (t) { window.removeEventListener(t, skip); });
     }
-    // skip (or the end of the calm version): a short fade straight to the hero
+    // skip (or the end of the calm version): fade from wherever the intro is now
     function finish() {
       if (finished) return;
       finished = true;
-      intro.classList.add('is-leaving');
+      clearTimeout(timer);
+      intro.style.opacity = getComputedStyle(intro).opacity;   // freeze the current value
+      intro.classList.add('is-leaving');                       // stops the CSS timeline
+      void intro.offsetWidth;                                   // commit it before fading
+      intro.style.opacity = '0';
       root.classList.add('intro-leaving');
       setTimeout(cleanup, FADE);
     }
@@ -62,75 +50,16 @@
     // Any interaction skips the intro — never hold the visitor.
     SKIP_EVENTS.forEach(function (t) { window.addEventListener(t, skip, { passive: true }); });
 
-    function smooth(a, b, t) {
-      var x = clamp((t - a) / (b - a), 0, 1);
-      return x * x * (3 - 2 * x);
-    }
-    function n(v) { return v.toFixed(3); }
-    var TAU = Math.PI * 2;
-
-    function frame(now) {
-      if (!t0) t0 = now;
-      var t = now - t0;
-      var s = t / 1000;
-
-      /* water (unchanged look): fades in, drifts and shimmers */
-      water.style.opacity = n(smooth(0, 1000, t));
-      water.style.transform = 'scale(' + n(1.04 - .04 * smooth(0, 1600, t)) + ')';
-      base.style.transform = 'translate3d(' +
-        n(-1.6 * Math.sin(s * TAU / 14)) + '%,' + n(1.1 * Math.sin(s * TAU / 11 + 1)) + '%,0) scale(1.02)';
-      glint.style.transform = 'scaleX(-1) translate3d(' +
-        n(2.4 * Math.sin(s * TAU / 9 + 2)) + '%,' + n(-1.6 * Math.sin(s * TAU / 12)) + '%,0) scale(1.12)';
-      glint.style.opacity = n(.28 + .1 * Math.sin(s * TAU / 4.6));
-      soft.style.transform = 'rotate(180deg) translate3d(' +
-        n(1.8 * Math.sin(s * TAU / 16 + 3)) + '%,' + n(1.4 * Math.sin(s * TAU / 13 + 2)) + '%,0) scale(1.35)';
-      light.style.transform = 'translate3d(' +
-        n(-14 * Math.cos(s * TAU / 12)) + 'vw,' + n(-8 * Math.sin(s * TAU / 10)) + 'vh,0)';
-      light.style.opacity = n(.45 + .25 * Math.sin(s * TAU / 5.5 + 1));
-
-      /* WAPNY: surfaces (0.3–1.8 s), rests, sinks back (3.4–4.7 s) */
-      var up = smooth(300, 1800, t);
-      var down = smooth(3400, 4700, t);
-      var vis = up * (1 - down);
-      var blur = 9 * (1 - up) + 7 * down;
-      var rise = .07 * (1 - up) + .05 * down;          // em, below the rest position
-      var spread = 1 + .05 * (1 - up) + .03 * down;    // slightly wider while under water
-
-      word.style.opacity = n(vis);
-      word.style.transform = 'translate3d(0,' + n(rise) + 'em,0) scaleX(' + n(spread) + ')';
-      word.style.filter = 'url(#introRefract)' + (blur > .05 ? ' blur(' + n(blur) + 'px)' : '');
-      mirror.style.opacity = n(.34 * vis);
-      mirror.style.transform = 'translate3d(0,' + n(rise * .6) + 'em,0) scale(' + n(spread) + ',-.62)';
-
-      // the refraction: strong while the word is under water, a gentle
-      // shimmer while it rests; the ripple pattern itself slowly flows
-      if (refractMap) {
-        refractMap.setAttribute('scale', n(5 + 50 * (1 - up) + 45 * down));
-        refractNoise.setAttribute('baseFrequency',
-          n(.004 + .0008 * Math.sin(s * TAU / 3.6)) + ' ' + n(.022 + .004 * Math.sin(s * TAU / 2.8 + 1)));
-      }
-      if (reflectMap) {
-        reflectMap.setAttribute('scale', n(16 + 4 * Math.sin(s * TAU / 2.2) + 30 * down));
-        reflectNoise.setAttribute('baseFrequency',
-          n(.006 + .001 * Math.sin(s * TAU / 2.6 + 2)) + ' ' + n(.05 + .008 * Math.sin(s * TAU / 1.9)));
-      }
-
-      // the whole intro dissolves into the hero underneath
-      intro.style.opacity = n(1 - smooth(4000, 5000, t));
-
-      if (t >= TOTAL) { finished = true; cleanup(); return; }
-      raf = requestAnimationFrame(frame);
-    }
-
     function start() {
-      intro.classList.add('is-playing');
+      if (finished) return;
       if (reduce) {
         // calm version: a still frame of the water and WAPNY, then a short fade
         intro.classList.add('is-calm');
         timer = setTimeout(finish, 700);
         return;
       }
-      raf = requestAnimationFrame(frame);
+      intro.classList.add('is-playing');
+      timer = setTimeout(function () { finished = true; cleanup(); }, TOTAL);
     }
 
     // Wait briefly for the display font so the word doesn't swap mid-animation.

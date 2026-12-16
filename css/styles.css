@@ -62,14 +62,19 @@ a { color: inherit; }
 
 /* ==========================================================================
    1. Intro — ≈5 s: WAPNY on calm water (Figma 4:3)
-   The water is the real photo (assets/intro-water.png) in three layers that
-   drift slowly in different directions: their highlights interfere like
-   moving caustics. Over it the word WAPNY surfaces as if seen through the
-   rippling surface, with a soft reflection (js/main.js → initIntro).
+   The water is the real photo in three layers that drift slowly in
+   different directions: their highlights interfere like moving caustics.
+   WAPNY surfaces through the ripples and sinks back into them.
+   Performance: everything is a CSS animation of transform / opacity only,
+   so it runs on the compositor and never triggers layout or repaint.
+   The refraction is a *static* SVG filter on a copy of the word, rendered
+   once and cross-faded with the clean word; the soft layer is a small,
+   pre-softened image instead of a live blur.
      0–1 s     the water surface fades in
-     0.3–1.8 s WAPNY surfaces: the refraction settles, the blur clears
-     1.8–3.4 s it rests on the water with a gentle shimmer
-     3.4–5 s   the word sinks back into the ripples, the water dissolves into the hero
+     0.3–1.8 s WAPNY surfaces from the ripples into focus
+     1.8–3.4 s it rests on the moving water
+     3.4–4.7 s the word sinks back into the ripples
+     4–5 s     the intro dissolves into the hero
    ========================================================================== */
 
 .intro { display: none; }
@@ -82,6 +87,7 @@ a { color: inherit; }
   inset: 0;
   z-index: 100;
   overflow: hidden;
+  contain: layout paint;
   background: var(--c-intro-bg);
   cursor: pointer;
 }
@@ -98,14 +104,19 @@ a { color: inherit; }
 .intro__layer {
   position: absolute;
   inset: -12%;
-  background: url("../assets/intro-water.png") center / cover no-repeat;
+  background: url("../assets/intro-water.jpg") center / cover no-repeat;
   will-change: transform;
 }
-.intro__layer--base  { opacity: .48; }
+.intro__layer--base  { opacity: .48; transform: translate3d(1.6%, -1.1%, 0) scale(1.02); }
 /* mirrored copy, moving the other way: highlights cross and shimmer */
-.intro__layer--glint { opacity: .34; mix-blend-mode: screen; }
-/* large, soft copy: slow changes of light and depth */
-.intro__layer--soft  { opacity: .2; mix-blend-mode: soft-light; filter: blur(5px); }
+.intro__layer--glint { opacity: .26; mix-blend-mode: screen; transform: scaleX(-1) translate3d(2.4%, 1.6%, 0) scale(1.12); }
+/* large, soft copy (a small image, scaled up = naturally soft): slow changes of light */
+.intro__layer--soft  {
+  opacity: .18;
+  mix-blend-mode: soft-light;
+  background-image: url("../assets/intro-water-soft.jpg");
+  transform: rotate(180deg) translate3d(1.8%, 1.4%, 0) scale(1.35);
+}
 
 /* a broad, soft patch of light that wanders across the surface */
 .intro__light {
@@ -116,63 +127,134 @@ a { color: inherit; }
   height: 80vmax;
   margin: -40vmax 0 0 -60vmax;
   background: radial-gradient(closest-side, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0));
-  opacity: .6;
+  opacity: .5;
+  transform: translate3d(14vw, -8vh, 0);
   will-change: transform, opacity;
   pointer-events: none;
 }
 
-/* the word — Cormorant Garamond, as in the Figma intro */
+/* the word — Cormorant Garamond, as in the Figma intro; no shadows */
 .intro__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 .intro__title {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-62%);
-  text-align: center;
+  inset: 0;
+  display: grid;
+  place-items: center;
   pointer-events: none;
   --size: min(22vw, 32vh);
 }
 
 .intro__word {
-  width: max-content;   /* keeps the filter region tight around the word */
-  margin: 0 auto;
+  grid-area: 1 / 1;
+  margin: 0;
   font-family: var(--f-display);
   font-weight: 500;
   font-size: var(--size);
   line-height: .9;
   letter-spacing: .04em;
   /* optical centring: the tracking adds space after the last letter */
-  padding-left: .04em;
+  padding: .1em .1em .1em .14em;
   color: var(--c-intro-ink);
   white-space: nowrap;
+  text-shadow: none;
   opacity: 0;
-  filter: url(#introRefract);
   will-change: transform, opacity;
 }
+/* the same word seen through the ripples (static filter, rendered once) */
+.intro__word--ripple { filter: url(#introRipple); }
 
-/* its reflection on the water: mirrored, faded, more strongly rippled */
-.intro__word--reflection {
-  margin-top: -.06em;
-  color: #2c5874;
-  filter: url(#introReflect);
-  transform: scaleY(-.62);
-  transform-origin: 50% 0;
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 85%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 85%);
+/* --- timeline: started by the .is-playing class (js/main.js) --- */
+.intro.is-playing {
+  animation: intro-out 5s linear forwards;
+}
+.intro.is-playing .intro__water {
+  animation: intro-water-in 1.6s cubic-bezier(.25, .1, .25, 1) forwards;
+}
+/* long, out-of-step drifts: the motion never visibly repeats or stops */
+.intro.is-playing .intro__layer--base {
+  animation: intro-drift-base 14s ease-in-out -5s infinite alternate;
+}
+.intro.is-playing .intro__layer--glint {
+  animation: intro-drift-glint 9s ease-in-out -3s infinite alternate,
+             intro-glint 4.6s ease-in-out -1s infinite alternate;
+}
+.intro.is-playing .intro__layer--soft {
+  animation: intro-drift-soft 16s ease-in-out -6s infinite alternate;
+}
+.intro.is-playing .intro__light {
+  animation: intro-light 12s ease-in-out -4s infinite alternate,
+             intro-light-glow 5.5s ease-in-out -2s infinite alternate;
+}
+.intro.is-playing .intro__word--clean {
+  animation: intro-word 5s ease-in-out forwards;
+}
+.intro.is-playing .intro__word--ripple {
+  animation: intro-word-ripple 5s ease-in-out forwards;
 }
 
+/* skip: JS freezes the current opacity, then this fades from there */
 .intro.is-leaving {
+  animation: none;
   transition: opacity 420ms ease;
-  opacity: 0 !important;
   pointer-events: none;
+}
+
+@keyframes intro-out {
+  0%, 80% { opacity: 1; animation-timing-function: ease-in-out; }
+  100%    { opacity: 0; }
+}
+@keyframes intro-water-in {
+  0%    { opacity: 0; transform: scale(1.04); }
+  62.5% { opacity: 1; }
+  100%  { opacity: 1; transform: scale(1); }
+}
+@keyframes intro-drift-base {
+  from { transform: translate3d(1.6%, -1.1%, 0) scale(1.02); }
+  to   { transform: translate3d(-1.6%, 1.1%, 0) scale(1.02); }
+}
+@keyframes intro-drift-glint {
+  from { transform: scaleX(-1) translate3d(2.4%, 1.6%, 0) scale(1.12); }
+  to   { transform: scaleX(-1) translate3d(-2.4%, -1.6%, 0) scale(1.12); }
+}
+@keyframes intro-glint {
+  from { opacity: .2; }
+  to   { opacity: .32; }
+}
+@keyframes intro-drift-soft {
+  from { transform: rotate(180deg) translate3d(1.8%, 1.4%, 0) scale(1.35); }
+  to   { transform: rotate(180deg) translate3d(-1.8%, -1.4%, 0) scale(1.35); }
+}
+@keyframes intro-light {
+  from { transform: translate3d(14vw, -8vh, 0); }
+  to   { transform: translate3d(-14vw, 8vh, 0); }
+}
+@keyframes intro-light-glow {
+  from { opacity: .25; }
+  to   { opacity: .7; }
+}
+/* clean word: in focus from 1.8 s to 3.4 s */
+@keyframes intro-word {
+  0%, 14% { opacity: 0; transform: translate3d(0, .07em, 0) scaleX(1.05); }
+  36%     { opacity: 1; transform: none; }
+  68%     { opacity: 1; transform: none; }
+  86%     { opacity: 0; transform: translate3d(0, .05em, 0) scaleX(1.03); }
+  100%    { opacity: 0; transform: translate3d(0, .05em, 0) scaleX(1.03); }
+}
+/* rippled copy: leads the word in and takes it back out; drifting it
+   slightly makes the refraction flow instead of standing still */
+@keyframes intro-word-ripple {
+  0%, 6% { opacity: 0;   transform: translate3d(-.025em, .08em, 0) scaleX(1.06); }
+  18%    { opacity: .85; transform: translate3d(-.01em, .05em, 0) scaleX(1.04); }
+  36%    { opacity: 0;   transform: translate3d(.015em, 0, 0) scaleX(1.01); }
+  68%    { opacity: 0;   transform: translate3d(-.015em, 0, 0) scaleX(1.01); }
+  80%    { opacity: .75; transform: translate3d(.005em, .03em, 0) scaleX(1.03); }
+  94%, 100% { opacity: 0; transform: translate3d(.025em, .06em, 0) scaleX(1.04); }
 }
 
 /* Reduced motion: a short, still frame that simply fades */
 .intro.is-calm .intro__water { opacity: 1; }
-.intro.is-calm .intro__word { opacity: 1; filter: none; }
-.intro.is-calm .intro__word--reflection { opacity: .3; }
+.intro.is-calm .intro__word--clean { opacity: 1; }
 .intro.is-calm.is-leaving { transition-duration: 300ms; }
 
 /* ==========================================================================
