@@ -18,7 +18,7 @@
       if (!seen) {
         root.classList.add('intro-on');
         // failsafe: never leave the intro on screen if scripts fail to load
-        setTimeout(function () { root.classList.remove('intro-on'); }, 4000);
+        setTimeout(function () { root.classList.remove('intro-on'); }, 9000);
       }
     })();
   </script>
@@ -33,8 +33,17 @@
 
   <!-- 1. Intro — one-off water splash screen (Figma 4:3) -->
   <div class="intro" id="intro" aria-hidden="true">
-    <div class="intro__water"></div>
-    <div class="intro__shine"></div>
+    <div class="intro__flood">
+      <div class="intro__sea">
+        <div class="intro__water intro__water--deep"></div>
+        <div class="intro__water"></div>
+      </div>
+      <div class="intro__depth"></div>
+      <div class="intro__shine"></div>
+    </div>
+    <svg class="intro__crest" focusable="false"></svg>
+    <svg class="intro__swirl" viewBox="-100 -100 200 200" focusable="false"></svg>
+    <div class="intro__eye"></div>
     <span class="intro__letter" style="--x: 86; --y: 72; --i: 0"><span class="intro__glyph">W</span></span>
     <span class="intro__letter" style="--x: 390; --y: 213; --i: 1"><span class="intro__glyph">A</span></span>
     <span class="intro__letter" style="--x: 661; --y: 333; --i: 2"><span class="intro__glyph">P</span></span>

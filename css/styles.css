@@ -61,7 +61,12 @@ a { color: inherit; }
 }
 
 /* ==========================================================================
-   1. Intro
+   1. Intro — ≈7 s water splash (Figma 4:3)
+   Timeline (driven frame by frame in js/main.js → initIntro):
+     0–1.5 s   a wave rolls in from the bottom-left and floods the screen
+     1–5 s     letters surface and ride the swell (W, A down · P centre · N, Y up)
+     5–6.5 s   water and letters swirl into a soft whirlpool
+     6.5–7 s   the whirlpool dissolves, revealing the hero
    ========================================================================== */
 
 .intro { display: none; }
@@ -74,27 +79,98 @@ a { color: inherit; }
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  background: var(--c-intro-bg);
+  background: #eaf7fd;
   cursor: pointer;
+  contain: strict;
   --size: min(calc(220 / 1440 * 100vw), calc(220 / 900 * 100vh));
 }
 
-.intro__water {
-  position: absolute;
-  inset: -3%;
-  background: url("../assets/intro-water.png") center / cover no-repeat;
-  opacity: 0;
-  transform: scale(1.08);
-}
-
-/* soft light band that sweeps across the surface */
-.intro__shine {
+/* the flooded area: clipped along the wave front while the wave rolls in */
+.intro__flood {
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .35) 48%, transparent 66%);
-  opacity: 0;
-  transform: translateX(-60%);
+  clip-path: inset(100% 0 0 0);
+}
+
+/* oversized so it can turn during the whirlpool without showing edges */
+.intro__sea {
+  position: absolute;
+  inset: -45%;
+  background: var(--c-intro-bg);
+  will-change: transform;
+}
+
+.intro__water,
+.intro__water--deep {
+  position: absolute;
+  inset: 22%;
+  background: url("../assets/intro-water.png") center / cover no-repeat;
+  opacity: .48;
+  will-change: transform;
+}
+/* a second, slower layer of the same surface gives the water some depth */
+.intro__water--deep {
+  inset: 22%;
+  opacity: .22;
+  mix-blend-mode: multiply;
+  transform: scale(1.18) rotate(180deg);
+}
+
+/* depth: the water darkens slightly towards the bottom */
+.intro__depth {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .18), rgba(14, 36, 51, 0) 45%, rgba(14, 60, 88, .16));
   pointer-events: none;
+}
+
+/* soft light band — sweeps across with each passing swell */
+.intro__shine {
+  position: absolute;
+  inset: -10%;
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, .34) 48%, transparent 64%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* foam crest along the wave front */
+.intro__crest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* spiral currents of the whirlpool (drawn by JS) */
+.intro__swirl {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170vmax;
+  height: 170vmax;
+  margin: -85vmax 0 0 -85vmax;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.intro__swirl path { fill: none; stroke: #fff; stroke-linecap: round; }
+
+/* the eye of the whirlpool is light, never a dark hole */
+.intro__eye {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60vmax;
+  height: 60vmax;
+  margin: -30vmax 0 0 -30vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(234, 247, 253, .45) 30%, rgba(234, 247, 253, 0) 68%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 
 .intro__letter {
@@ -112,49 +188,19 @@ a { color: inherit; }
   will-change: transform, opacity, clip-path;
 }
 
-.intro__glyph { display: inline-block; transform-origin: 50% 85%; }
+.intro__glyph { display: inline-block; transform-origin: 50% 60%; will-change: transform; }
 
-/* --- timeline (≈2 s): water 0–0.6 s, letters surface 0.2–1.2 s,
-       wave 0.95–1.75 s, fade out 1.7–2.1 s --- */
-.intro.is-playing .intro__water {
-  animation: intro-water 900ms var(--ease-out) forwards,
-             intro-drift 6s ease-in-out 900ms infinite alternate;
-}
-.intro.is-playing .intro__shine {
-  animation: intro-shine 1500ms ease-in-out 250ms forwards;
-}
+/* letters rise through the waterline: the part still "under water"
+   is clipped and blurred */
 .intro.is-playing .intro__letter {
-  animation: intro-surface 680ms var(--ease-out) calc(200ms + var(--i) * 90ms) forwards;
-}
-.intro.is-playing .intro__glyph {
-  animation: intro-wave 640ms ease-in-out calc(950ms + var(--i) * 75ms) 1 both;
+  animation: intro-surface 900ms var(--ease-out) calc(900ms + var(--i) * 140ms) forwards;
 }
 .intro.is-leaving {
-  transition: opacity 420ms ease, transform 420ms ease;
-  opacity: 0;
-  transform: scale(1.02);
+  transition: opacity 420ms ease;
+  opacity: 0 !important;
   pointer-events: none;
 }
-.intro.is-leaving .intro__letter {
-  transition: transform 420ms ease;
-  transform: translateY(-0.04em);
-}
 
-@keyframes intro-water {
-  from { opacity: 0; transform: scale(1.08); }
-  to   { opacity: .48; transform: scale(1); }
-}
-@keyframes intro-drift {
-  from { transform: scale(1) translate3d(0, 0, 0); }
-  to   { transform: scale(1.03) translate3d(-1%, .6%, 0); }
-}
-@keyframes intro-shine {
-  0%   { opacity: 0; transform: translateX(-60%); }
-  40%  { opacity: 1; }
-  100% { opacity: 0; transform: translateX(60%); }
-}
-/* the waterline sits at the bottom of the glyph: the letter rises
-   through it, so the part still "under water" is clipped and blurred */
 @keyframes intro-surface {
   0% {
     opacity: 0;
@@ -164,32 +210,22 @@ a { color: inherit; }
     color: #4f7f99;
   }
   45% { opacity: .85; filter: blur(2px); }
+  70% { clip-path: inset(-60% -60% -15% -60%); }
   100% {
     opacity: 1;
     transform: translateY(0);
-    clip-path: inset(0 0 -10% 0);
+    clip-path: inset(-1000%);
     filter: blur(0);
     color: var(--c-intro-ink);
   }
 }
-@keyframes intro-wave {
-  0%   { transform: translateY(0) rotate(0); }
-  30%  { transform: translateY(-.035em) rotate(-2deg); }
-  65%  { transform: translateY(.022em) rotate(1.4deg); }
-  100% { transform: translateY(0) rotate(0); }
-}
 
-/* Reduced motion: a short, static frame that simply fades */
-@media (prefers-reduced-motion: reduce) {
-  .intro__water { opacity: .48; transform: none; }
-  .intro__letter { opacity: 1; }
-  .intro__shine { display: none; }
-  .intro.is-playing .intro__water,
-  .intro.is-playing .intro__letter,
-  .intro.is-playing .intro__glyph { animation: none; }
-  .intro.is-leaving { transform: none; transition-duration: 250ms; }
-  .intro.is-leaving .intro__letter { transform: none; }
-}
+/* Reduced motion: a short, calm frame that simply fades */
+.intro.is-calm .intro__flood { clip-path: none; }
+.intro.is-calm .intro__letter { opacity: 1; animation: none; }
+.intro.is-calm .intro__crest,
+.intro.is-calm .intro__shine { display: none; }
+.intro.is-calm.is-leaving { transition-duration: 300ms; }
 
 /* ==========================================================================
    2. Hero
