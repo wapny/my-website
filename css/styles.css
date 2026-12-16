@@ -61,15 +61,15 @@ a { color: inherit; }
 }
 
 /* ==========================================================================
-   1. Intro — ≈5 s: a field of "wapny" on calm water (Figma 4:3)
+   1. Intro — ≈5 s: WAPNY on calm water (Figma 4:3)
    The water is the real photo (assets/intro-water.png) in three layers that
    drift slowly in different directions: their highlights interfere like
-   moving caustics. Over it, a canvas draws a field of repeated "wapny"
-   that a single smooth swell travels through (js/main.js → initIntro).
+   moving caustics. Over it the word WAPNY surfaces as if seen through the
+   rippling surface, with a soft reflection (js/main.js → initIntro).
      0–1 s     the water surface fades in
-     0.25–1.75 s the word field surfaces, following the swell
-     0.7–4.1 s the swell travels diagonally across the field
-     3.5–5 s   the field and then the water dissolve, revealing the hero
+     0.3–1.8 s WAPNY surfaces: the refraction settles, the blur clears
+     1.8–3.4 s it rests on the water with a gentle shimmer
+     3.4–5 s   the word sinks back into the ripples, the water dissolves into the hero
    ========================================================================== */
 
 .intro { display: none; }
@@ -121,14 +121,46 @@ a { color: inherit; }
   pointer-events: none;
 }
 
-/* the field of "wapny" — drawn on a canvas, sized by JS */
-.intro__field {
+/* the word — Cormorant Garamond, as in the Figma intro */
+.intro__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.intro__title {
   position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-62%);
+  text-align: center;
   pointer-events: none;
+  --size: min(22vw, 32vh);
+}
+
+.intro__word {
+  width: max-content;   /* keeps the filter region tight around the word */
+  margin: 0 auto;
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: var(--size);
+  line-height: .9;
+  letter-spacing: .04em;
+  /* optical centring: the tracking adds space after the last letter */
+  padding-left: .04em;
+  color: var(--c-intro-ink);
+  white-space: nowrap;
+  opacity: 0;
+  filter: url(#introRefract);
+  will-change: transform, opacity;
+}
+
+/* its reflection on the water: mirrored, faded, more strongly rippled */
+.intro__word--reflection {
+  margin-top: -.06em;
+  color: #2c5874;
+  filter: url(#introReflect);
+  transform: scaleY(-.62);
+  transform-origin: 50% 0;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 85%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 85%);
 }
 
 .intro.is-leaving {
@@ -139,6 +171,8 @@ a { color: inherit; }
 
 /* Reduced motion: a short, still frame that simply fades */
 .intro.is-calm .intro__water { opacity: 1; }
+.intro.is-calm .intro__word { opacity: 1; filter: none; }
+.intro.is-calm .intro__word--reflection { opacity: .3; }
 .intro.is-calm.is-leaving { transition-duration: 300ms; }
 
 /* ==========================================================================

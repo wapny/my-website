@@ -12,10 +12,10 @@
 
   /* ------------------------------------------------------------------
      1. Intro — plays on every full page load (see inline script in <head>)
-        ≈5 s: calm water, a field of repeated "wapny" surfaces on it,
-        a smooth swell travels through the field, then it all dissolves
-        into the hero. One clock drives everything, so a skip can happen
-        at any time.
+        ≈5 s: calm water fades in, WAPNY surfaces as if seen through the
+        rippling surface, rests with a gentle shimmer, then sinks back into
+        the ripples and the intro dissolves into the hero.
+        One clock drives everything, so a skip can happen at any time.
      ------------------------------------------------------------------ */
   function initIntro() {
     var intro = document.getElementById('intro');
@@ -31,8 +31,14 @@
     var glint = intro.querySelector('.intro__layer--glint');
     var soft = intro.querySelector('.intro__layer--soft');
     var light = intro.querySelector('.intro__light');
-    var canvas = document.getElementById('introField');
-    var ctx = canvas && canvas.getContext && canvas.getContext('2d');
+    var word = intro.querySelector('.intro__word:not(.intro__word--reflection)');
+    var mirror = intro.querySelector('.intro__word--reflection');
+    var refract = intro.querySelector('#introRefract');
+    var reflect = intro.querySelector('#introReflect');
+    var refractNoise = refract && refract.querySelector('feTurbulence');
+    var refractMap = refract && refract.querySelector('feDisplacementMap');
+    var reflectNoise = reflect && reflect.querySelector('feTurbulence');
+    var reflectMap = reflect && reflect.querySelector('feDisplacementMap');
 
     var finished = false, raf = 0, t0 = 0, timer = 0;
 
@@ -42,7 +48,6 @@
       root.classList.remove('intro-on', 'intro-leaving');
       intro.remove();
       SKIP_EVENTS.forEach(function (t) { window.removeEventListener(t, skip); });
-      window.removeEventListener('resize', onResize);
     }
     // skip (or the end of the calm version): a short fade straight to the hero
     function finish() {
@@ -64,115 +69,14 @@
     function n(v) { return v.toFixed(3); }
     var TAU = Math.PI * 2;
 
-    /* --- the field of words ------------------------------------------ */
-    var WORD = 'wapny';
-    var FONT = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    var ANGLE = 28 * Math.PI / 180;     // the swell runs from top-left to bottom-right
-    var CA = Math.cos(ANGLE), SA = Math.sin(ANGLE);
-    // ink of the intro, a little lighter towards the crest of the swell
-    var PALETTE = [];
-    for (var p = 0; p <= 8; p++) {
-      var k = p / 8;
-      PALETTE.push('rgb(' + Math.round(14 + 34 * k) + ',' + Math.round(36 + 66 * k) + ',' + Math.round(51 + 82 * k) + ')');
-    }
-
-    var W = 0, H = 0, D = 1, dpr = 1, fs = 14, words = [], dirty = true;
-    function onResize() { dirty = true; }
-    window.addEventListener('resize', onResize);
-
-    // a tidy brick grid of words, with a fixed per-word depth for volume
-    function layout() {
-      dirty = false;
-      W = window.innerWidth; H = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-      fs = clamp(W / 100, 11, 17);
-      D = W * CA + H * SA;
-      var cellW = fs * (.6 * WORD.length + 1.7);   // monospace: ≈ .6em per glyph
-      var rowH = fs * 2.05;
-      var cols = Math.ceil(W / cellW) + 3, rows = Math.ceil(H / rowH) + 3;
-      words = [];
-      for (var r = -1; r < rows - 1; r++) {
-        for (var c = -1; c < cols - 1; c++) {
-          var x = (c + .5 + (r & 1) * .5) * cellW;
-          var y = (r + .5) * rowH;
-          var h = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
-          var depth = h - Math.floor(h);              // 0…1, stable per word
-          words.push({
-            x: x, y: y, u: (x * CA + y * SA) / D,
-            depth: depth,
-            bold: depth > .82
-          });
-        }
-      }
-    }
-
-    // height of the swell at a point (−1…1) and its slope along the swell
-    var wave = { h: 0, slope: 0 };
-    function swellAt(u, v, t) {
-      // a travelling packet that crosses the field once (0.7–4.1 s) …
-      var c = -.3 + 1.6 * smooth(700, 4100, t);
-      var g = (u - c) / .34;
-      var P = Math.exp(-g * g);
-      var ph = TAU * (u / .26) - t * .0042;
-      // … over a gentle, slower undulation that keeps the field alive
-      var ph2 = TAU * (u / .55 + v * .35) - t * .0021;
-      wave.h = P * Math.sin(ph) + .28 * Math.sin(ph2);
-      wave.slope = P * Math.cos(ph) * 1.2 + .14 * Math.cos(ph2);
-      return wave;
-    }
-
-    function drawField(t, still) {
-      if (dirty) layout();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      var A = fs * 1.35;                // displacement of the swell, px
-      for (var pass = 0; pass < 2; pass++) {
-        ctx.font = (pass ? 500 : 400) + ' ' + fs.toFixed(2) + 'px ' + FONT;
-        for (var i = 0; i < words.length; i++) {
-          var w = words[i];
-          if (w.bold !== !!pass) continue;
-          var alpha = .3 + .42 * w.depth, x = w.x, y = w.y, rot = 0, sc = 1, h = 0;
-          if (!still) {
-            // surfaces along the direction of the swell, leaves the same way
-            var on = smooth(250 + 900 * w.u, 850 + 900 * w.u, t);
-            var off = 1 - smooth(3500 + 650 * w.u, 4200 + 650 * w.u, t);
-            alpha *= on * off;
-            if (alpha < .01) continue;
-            var s = swellAt(w.u, w.y / H, t);
-            h = s.h;
-            // orbital motion: up and forward on the crest, rows bend with it
-            x += A * .45 * CA * h;
-            y += -A * h + A * .3 * SA * s.slope;
-            rot = clamp(-.11 * s.slope, -.16, .16);
-            sc = 1 + .1 * h;
-            alpha *= .78 + .3 * h;
-          }
-          ctx.globalAlpha = clamp(alpha, 0, 1);
-          ctx.fillStyle = PALETTE[Math.round(clamp((h + 1) * 4, 0, 8))];
-          var co = Math.cos(rot) * sc * dpr, si = Math.sin(rot) * sc * dpr;
-          ctx.setTransform(co, si, -si, co, x * dpr, y * dpr);
-          ctx.fillText(WORD, 0, 0);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-
     function frame(now) {
       if (!t0) t0 = now;
       var t = now - t0;
-
-      // the swell at the centre of the screen, to lift the water with it
-      var mid = swellAt(.5, .5, t).h * smooth(500, 1500, t);
+      var s = t / 1000;
 
       /* water (unchanged look): fades in, drifts and shimmers */
       water.style.opacity = n(smooth(0, 1000, t));
-      water.style.transform = 'translate3d(0,' + n(-.5 * mid) + '%,0) scale(' + n(1.04 - .04 * smooth(0, 1600, t)) + ')';
-
-      var s = t / 1000;
+      water.style.transform = 'scale(' + n(1.04 - .04 * smooth(0, 1600, t)) + ')';
       base.style.transform = 'translate3d(' +
         n(-1.6 * Math.sin(s * TAU / 14)) + '%,' + n(1.1 * Math.sin(s * TAU / 11 + 1)) + '%,0) scale(1.02)';
       glint.style.transform = 'scaleX(-1) translate3d(' +
@@ -181,11 +85,35 @@
       soft.style.transform = 'rotate(180deg) translate3d(' +
         n(1.8 * Math.sin(s * TAU / 16 + 3)) + '%,' + n(1.4 * Math.sin(s * TAU / 13 + 2)) + '%,0) scale(1.35)';
       light.style.transform = 'translate3d(' +
-        n(-14 * Math.cos(s * TAU / 12)) + 'vw,' + n(-8 * Math.sin(s * TAU / 10) + 3 * mid) + 'vh,0)';
+        n(-14 * Math.cos(s * TAU / 12)) + 'vw,' + n(-8 * Math.sin(s * TAU / 10)) + 'vh,0)';
       light.style.opacity = n(.45 + .25 * Math.sin(s * TAU / 5.5 + 1));
 
-      /* the word field */
-      if (ctx) drawField(t, false);
+      /* WAPNY: surfaces (0.3–1.8 s), rests, sinks back (3.4–4.7 s) */
+      var up = smooth(300, 1800, t);
+      var down = smooth(3400, 4700, t);
+      var vis = up * (1 - down);
+      var blur = 9 * (1 - up) + 7 * down;
+      var rise = .07 * (1 - up) + .05 * down;          // em, below the rest position
+      var spread = 1 + .05 * (1 - up) + .03 * down;    // slightly wider while under water
+
+      word.style.opacity = n(vis);
+      word.style.transform = 'translate3d(0,' + n(rise) + 'em,0) scaleX(' + n(spread) + ')';
+      word.style.filter = 'url(#introRefract)' + (blur > .05 ? ' blur(' + n(blur) + 'px)' : '');
+      mirror.style.opacity = n(.34 * vis);
+      mirror.style.transform = 'translate3d(0,' + n(rise * .6) + 'em,0) scale(' + n(spread) + ',-.62)';
+
+      // the refraction: strong while the word is under water, a gentle
+      // shimmer while it rests; the ripple pattern itself slowly flows
+      if (refractMap) {
+        refractMap.setAttribute('scale', n(5 + 50 * (1 - up) + 45 * down));
+        refractNoise.setAttribute('baseFrequency',
+          n(.004 + .0008 * Math.sin(s * TAU / 3.6)) + ' ' + n(.022 + .004 * Math.sin(s * TAU / 2.8 + 1)));
+      }
+      if (reflectMap) {
+        reflectMap.setAttribute('scale', n(16 + 4 * Math.sin(s * TAU / 2.2) + 30 * down));
+        reflectNoise.setAttribute('baseFrequency',
+          n(.006 + .001 * Math.sin(s * TAU / 2.6 + 2)) + ' ' + n(.05 + .008 * Math.sin(s * TAU / 1.9)));
+      }
 
       // the whole intro dissolves into the hero underneath
       intro.style.opacity = n(1 - smooth(4000, 5000, t));
@@ -197,23 +125,19 @@
     function start() {
       intro.classList.add('is-playing');
       if (reduce) {
-        // calm version: a still frame of the water and the word field, then a short fade
+        // calm version: a still frame of the water and WAPNY, then a short fade
         intro.classList.add('is-calm');
-        if (ctx) drawField(0, true);
         timer = setTimeout(finish, 700);
         return;
       }
       raf = requestAnimationFrame(frame);
     }
 
-    // Wait briefly for the monospace font so the words don't swap mid-animation.
+    // Wait briefly for the display font so the word doesn't swap mid-animation.
     if (document.fonts && document.fonts.load) {
       var started = false;
       var go = function () { if (!started) { started = true; start(); } };
-      Promise.all([
-        document.fonts.load('400 16px "IBM Plex Mono"', WORD),
-        document.fonts.load('500 16px "IBM Plex Mono"', WORD)
-      ]).then(go, go);
+      document.fonts.load('500 100px "Cormorant Garamond"', 'WAPNY').then(go, go);
       setTimeout(go, 450);
     } else {
       start();

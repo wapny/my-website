@@ -21,7 +21,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&family=Instrument+Sans:wght@500&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&family=Instrument+Sans:wght@500&family=Instrument+Serif:ital@0;1&family=Manrope:wght@500&display=swap">
   <link rel="preload" as="image" href="assets/portrait-venice.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -35,7 +35,22 @@
       <div class="intro__layer intro__layer--soft"></div>
       <div class="intro__light"></div>
     </div>
-    <canvas class="intro__field" id="introField"></canvas>
+    <!-- WAPNY seen through the water: the refraction filters are animated by JS -->
+    <svg class="intro__defs" width="0" height="0" focusable="false">
+      <filter id="introRefract" x="-8%" y="-25%" width="116%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.004 0.022" numOctaves="2" seed="7" result="ripples"/>
+        <feDisplacementMap in="SourceGraphic" in2="ripples" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+      <filter id="introReflect" x="-8%" y="-25%" width="116%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.05" numOctaves="2" seed="3" result="ripples"/>
+        <feDisplacementMap in="SourceGraphic" in2="ripples" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+        <feGaussianBlur stdDeviation="1.5"/>
+      </filter>
+    </svg>
+    <div class="intro__title">
+      <p class="intro__word">WAPNY</p>
+      <p class="intro__word intro__word--reflection">WAPNY</p>
+    </div>
   </div>
 
   <main class="page">
