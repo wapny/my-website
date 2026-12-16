@@ -61,14 +61,15 @@ a { color: inherit; }
 }
 
 /* ==========================================================================
-   1. Intro — ≈7 s calm water (Figma 4:3)
+   1. Intro — ≈5 s: a field of "wapny" on calm water (Figma 4:3)
    The water is the real photo (assets/intro-water.png) in three layers that
    drift slowly in different directions: their highlights interfere like
-   moving caustics. Only transform/opacity are animated (js/main.js → initIntro).
-     0–1.2 s   the water surface fades in
-     0.6–2 s   letters surface through the waterline
-     1.3–6 s   a swell travels through the word twice (W, A down · P centre · N, Y up)
-     5.6–7 s   water and letters dissolve, revealing the hero
+   moving caustics. Over it, a canvas draws a field of repeated "wapny"
+   that a single smooth swell travels through (js/main.js → initIntro).
+     0–1 s     the water surface fades in
+     0.25–1.75 s the word field surfaces, following the swell
+     0.7–4.1 s the swell travels diagonally across the field
+     3.5–5 s   the field and then the water dissolve, revealing the hero
    ========================================================================== */
 
 .intro { display: none; }
@@ -83,7 +84,6 @@ a { color: inherit; }
   overflow: hidden;
   background: var(--c-intro-bg);
   cursor: pointer;
-  --size: min(calc(220 / 1440 * 100vw), calc(220 / 900 * 100vh));
 }
 
 .intro__water {
@@ -121,56 +121,24 @@ a { color: inherit; }
   pointer-events: none;
 }
 
-.intro__letter {
+/* the field of "wapny" — drawn on a canvas, sized by JS */
+.intro__field {
   position: absolute;
-  left: calc(var(--x) / 1440 * 100%);
-  top: calc(var(--y) / 900 * 100%);
-  font-family: var(--f-display);
-  font-weight: 500;
-  font-size: var(--size);
-  line-height: 1;
-  letter-spacing: -0.05em;
-  color: var(--c-intro-ink);
-  white-space: nowrap;
-  opacity: 0;
-  will-change: transform, opacity, clip-path;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.intro__glyph { display: inline-block; transform-origin: 50% 60%; will-change: transform, opacity; }
-
-/* letters rise through the waterline: the part still "under water"
-   is clipped and blurred */
-.intro.is-playing .intro__letter {
-  animation: intro-surface 1100ms var(--ease-out) calc(600ms + var(--i) * 110ms) forwards;
-}
 .intro.is-leaving {
   transition: opacity 420ms ease;
   opacity: 0 !important;
   pointer-events: none;
 }
 
-@keyframes intro-surface {
-  0% {
-    opacity: 0;
-    transform: translateY(.42em);
-    clip-path: inset(0 0 42% 0);
-    filter: blur(6px);
-    color: #4f7f99;
-  }
-  45% { opacity: .85; filter: blur(2px); }
-  70% { clip-path: inset(-60% -60% -15% -60%); }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-    clip-path: inset(-1000%);
-    filter: blur(0);
-    color: var(--c-intro-ink);
-  }
-}
-
 /* Reduced motion: a short, still frame that simply fades */
 .intro.is-calm .intro__water { opacity: 1; }
-.intro.is-calm .intro__letter { opacity: 1; animation: none; }
 .intro.is-calm.is-leaving { transition-duration: 300ms; }
 
 /* ==========================================================================

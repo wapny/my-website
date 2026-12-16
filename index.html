@@ -18,14 +18,14 @@
       if (!seen) {
         root.classList.add('intro-on');
         // failsafe: never leave the intro on screen if scripts fail to load
-        setTimeout(function () { root.classList.remove('intro-on'); }, 9000);
+        setTimeout(function () { root.classList.remove('intro-on'); }, 7000);
       }
     })();
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&family=Instrument+Sans:wght@500&family=Instrument+Serif:ital@0;1&family=Manrope:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&family=Instrument+Sans:wght@500&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@500&display=swap">
   <link rel="preload" as="image" href="assets/portrait-venice.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -39,11 +39,7 @@
       <div class="intro__layer intro__layer--soft"></div>
       <div class="intro__light"></div>
     </div>
-    <span class="intro__letter" style="--x: 86; --y: 72; --i: 0"><span class="intro__glyph">W</span></span>
-    <span class="intro__letter" style="--x: 390; --y: 213; --i: 1"><span class="intro__glyph">A</span></span>
-    <span class="intro__letter" style="--x: 661; --y: 333; --i: 2"><span class="intro__glyph">P</span></span>
-    <span class="intro__letter" style="--x: 916; --y: 457; --i: 3"><span class="intro__glyph">N</span></span>
-    <span class="intro__letter" style="--x: 1180; --y: 579; --i: 4"><span class="intro__glyph">Y</span></span>
+    <canvas class="intro__field" id="introField"></canvas>
   </div>
 
   <main class="page">

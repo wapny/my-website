@@ -12,16 +12,17 @@
 
   /* ------------------------------------------------------------------
      1. Intro — plays once per browser session (see inline script in <head>)
-        ≈7 s: calm water fades in → a swell travels through the word twice
-        → water and letters dissolve into the hero.
-        One clock drives everything, so a skip can happen at any time.
+        ≈5 s: calm water, a field of repeated "wapny" surfaces on it,
+        a smooth swell travels through the field, then it all dissolves
+        into the hero. One clock drives everything, so a skip can happen
+        at any time.
      ------------------------------------------------------------------ */
   function initIntro() {
     var intro = document.getElementById('intro');
     if (!intro || !root.classList.contains('intro-on')) return;
 
     var reduce = reducedMotion.matches;
-    var TOTAL = 7000;                   // full timeline, ms
+    var TOTAL = 5000;                   // full timeline, ms
     var FADE = reduce ? 300 : 420;      // skip / calm fade-out (matches CSS)
     var SKIP_EVENTS = ['click', 'keydown', 'wheel', 'touchstart'];
 
@@ -30,9 +31,8 @@
     var glint = intro.querySelector('.intro__layer--glint');
     var soft = intro.querySelector('.intro__layer--soft');
     var light = intro.querySelector('.intro__light');
-    var glyphs = Array.prototype.map.call(intro.querySelectorAll('.intro__letter'), function (l) {
-      return l.querySelector('.intro__glyph');
-    });
+    var canvas = document.getElementById('introField');
+    var ctx = canvas && canvas.getContext && canvas.getContext('2d');
 
     var finished = false, raf = 0, t0 = 0, timer = 0;
 
@@ -44,6 +44,7 @@
       root.classList.remove('intro-on', 'intro-leaving');
       intro.remove();
       SKIP_EVENTS.forEach(function (t) { window.removeEventListener(t, skip); });
+      window.removeEventListener('resize', onResize);
     }
     // skip (or the end of the calm version): a short fade straight to the hero
     function finish() {
@@ -65,25 +66,113 @@
     function n(v) { return v.toFixed(3); }
     var TAU = Math.PI * 2;
 
-    // The word rides one travelling swell: at its crest W, A are low,
-    // P is at the centre and N, Y are high. The swell passes twice.
-    var SWELL = 2700;                   // ms per pass
-    var LAG = Math.PI / 4;              // phase step from one letter to the next
-    var AMP = .26;                      // em
+    /* --- the field of words ------------------------------------------ */
+    var WORD = 'wapny';
+    var FONT = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    var ANGLE = 28 * Math.PI / 180;     // the swell runs from top-left to bottom-right
+    var CA = Math.cos(ANGLE), SA = Math.sin(ANGLE);
+    // ink of the intro, a little lighter towards the crest of the swell
+    var PALETTE = [];
+    for (var p = 0; p <= 8; p++) {
+      var k = p / 8;
+      PALETTE.push('rgb(' + Math.round(14 + 34 * k) + ',' + Math.round(36 + 66 * k) + ',' + Math.round(51 + 82 * k) + ')');
+    }
+
+    var W = 0, H = 0, D = 1, dpr = 1, fs = 14, words = [], dirty = true;
+    function onResize() { dirty = true; }
+    window.addEventListener('resize', onResize);
+
+    // a tidy brick grid of words, with a fixed per-word depth for volume
+    function layout() {
+      dirty = false;
+      W = window.innerWidth; H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      fs = clamp(W / 100, 11, 17);
+      D = W * CA + H * SA;
+      var cellW = fs * (.6 * WORD.length + 1.7);   // monospace: ≈ .6em per glyph
+      var rowH = fs * 2.05;
+      var cols = Math.ceil(W / cellW) + 3, rows = Math.ceil(H / rowH) + 3;
+      words = [];
+      for (var r = -1; r < rows - 1; r++) {
+        for (var c = -1; c < cols - 1; c++) {
+          var x = (c + .5 + (r & 1) * .5) * cellW;
+          var y = (r + .5) * rowH;
+          var h = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+          var depth = h - Math.floor(h);              // 0…1, stable per word
+          words.push({
+            x: x, y: y, u: (x * CA + y * SA) / D,
+            depth: depth,
+            bold: depth > .82
+          });
+        }
+      }
+    }
+
+    // height of the swell at a point (−1…1) and its slope along the swell
+    var wave = { h: 0, slope: 0 };
+    function swellAt(u, v, t) {
+      // a travelling packet that crosses the field once (0.7–4.1 s) …
+      var c = -.3 + 1.6 * smooth(700, 4100, t);
+      var g = (u - c) / .34;
+      var P = Math.exp(-g * g);
+      var ph = TAU * (u / .26) - t * .0042;
+      // … over a gentle, slower undulation that keeps the field alive
+      var ph2 = TAU * (u / .55 + v * .35) - t * .0021;
+      wave.h = P * Math.sin(ph) + .28 * Math.sin(ph2);
+      wave.slope = P * Math.cos(ph) * 1.2 + .14 * Math.cos(ph2);
+      return wave;
+    }
+
+    function drawField(t, still) {
+      if (dirty) layout();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var A = fs * 1.35;                // displacement of the swell, px
+      for (var pass = 0; pass < 2; pass++) {
+        ctx.font = (pass ? 500 : 400) + ' ' + fs.toFixed(2) + 'px ' + FONT;
+        for (var i = 0; i < words.length; i++) {
+          var w = words[i];
+          if (w.bold !== !!pass) continue;
+          var alpha = .3 + .42 * w.depth, x = w.x, y = w.y, rot = 0, sc = 1, h = 0;
+          if (!still) {
+            // surfaces along the direction of the swell, leaves the same way
+            var on = smooth(250 + 900 * w.u, 850 + 900 * w.u, t);
+            var off = 1 - smooth(3500 + 650 * w.u, 4200 + 650 * w.u, t);
+            alpha *= on * off;
+            if (alpha < .01) continue;
+            var s = swellAt(w.u, w.y / H, t);
+            h = s.h;
+            // orbital motion: up and forward on the crest, rows bend with it
+            x += A * .45 * CA * h;
+            y += -A * h + A * .3 * SA * s.slope;
+            rot = clamp(-.11 * s.slope, -.16, .16);
+            sc = 1 + .1 * h;
+            alpha *= .78 + .3 * h;
+          }
+          ctx.globalAlpha = clamp(alpha, 0, 1);
+          ctx.fillStyle = PALETTE[Math.round(clamp((h + 1) * 4, 0, 8))];
+          var co = Math.cos(rot) * sc * dpr, si = Math.sin(rot) * sc * dpr;
+          ctx.setTransform(co, si, -si, co, x * dpr, y * dpr);
+          ctx.fillText(WORD, 0, 0);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
 
     function frame(now) {
       if (!t0) t0 = now;
       var t = now - t0;
 
-      // phase: the first crest (pose above) at 2.3 s, the second at 5 s
-      var theta = Math.PI / 2 + TAU * (t - 2300) / SWELL;
-      var env = smooth(1200, 2300, t) * (1 - smooth(5200, 6400, t));
-      var swell = env * Math.sin(theta - 2 * LAG);   // the swell under P, for the water
-      var out = smooth(5600, 7000, t);               // final dissolve
+      // the swell at the centre of the screen, to lift the water with it
+      var mid = swellAt(.5, .5, t).h * smooth(500, 1500, t);
 
-      /* water: fades in, drifts and shimmers; lifts gently with the swell */
-      water.style.opacity = n(smooth(0, 1200, t) * (1 - out));
-      water.style.transform = 'translate3d(0,' + n(-.5 * swell) + '%,0) scale(' + n(1.04 - .04 * smooth(0, 1600, t) + .03 * out) + ')';
+      /* water (unchanged look): fades in, drifts and shimmers */
+      water.style.opacity = n(smooth(0, 1000, t));
+      water.style.transform = 'translate3d(0,' + n(-.5 * mid) + '%,0) scale(' + n(1.04 - .04 * smooth(0, 1600, t)) + ')';
 
       var s = t / 1000;
       base.style.transform = 'translate3d(' +
@@ -94,24 +183,14 @@
       soft.style.transform = 'rotate(180deg) translate3d(' +
         n(1.8 * Math.sin(s * TAU / 16 + 3)) + '%,' + n(1.4 * Math.sin(s * TAU / 13 + 2)) + '%,0) scale(1.35)';
       light.style.transform = 'translate3d(' +
-        n(-14 * Math.cos(s * TAU / 12)) + 'vw,' + n(-8 * Math.sin(s * TAU / 10) + 3 * swell) + 'vh,0)';
+        n(-14 * Math.cos(s * TAU / 12)) + 'vw,' + n(-8 * Math.sin(s * TAU / 10) + 3 * mid) + 'vh,0)';
       light.style.opacity = n(.45 + .25 * Math.sin(s * TAU / 5.5 + 1));
 
-      /* letters: one continuous travelling wave through the word */
-      var fadeL = smooth(5600, 6700, t);
-      for (var i = 0; i < glyphs.length; i++) {
-        var ph = theta - i * LAG;
-        var y = AMP * env * Math.sin(ph) - .12 * fadeL;     // em, + is down
-        var r = -2.2 * env * Math.cos(ph);                  // follows the slope of the swell
-        glyphs[i].style.transform = 'translate3d(0,' + y.toFixed(4) + 'em,0) rotate(' + n(r) + 'deg)';
-        if (fadeL > 0) {
-          glyphs[i].style.opacity = n(1 - fadeL);
-          glyphs[i].style.filter = 'blur(' + n(4 * fadeL) + 'px)';
-        }
-      }
+      /* the word field */
+      if (ctx) drawField(t, false);
 
       // the whole intro dissolves into the hero underneath
-      if (out > 0) intro.style.opacity = n(1 - smooth(6000, 7000, t));
+      intro.style.opacity = n(1 - smooth(4000, 5000, t));
 
       if (t >= TOTAL) { finished = true; cleanup(); return; }
       raf = requestAnimationFrame(frame);
@@ -120,20 +199,24 @@
     function start() {
       intro.classList.add('is-playing');
       if (reduce) {
-        // calm version: a still frame of the water and letters, then a short fade
+        // calm version: a still frame of the water and the word field, then a short fade
         intro.classList.add('is-calm');
+        if (ctx) drawField(0, true);
         timer = setTimeout(finish, 700);
         return;
       }
       raf = requestAnimationFrame(frame);
     }
 
-    // Wait briefly for the display font so letters don't swap mid-animation.
+    // Wait briefly for the monospace font so the words don't swap mid-animation.
     if (document.fonts && document.fonts.load) {
       var started = false;
       var go = function () { if (!started) { started = true; start(); } };
-      document.fonts.load('500 100px "Cormorant Garamond"', 'WAPNY').then(go, go);
-      setTimeout(go, 350);
+      Promise.all([
+        document.fonts.load('400 16px "IBM Plex Mono"', WORD),
+        document.fonts.load('500 16px "IBM Plex Mono"', WORD)
+      ]).then(go, go);
+      setTimeout(go, 450);
     } else {
       start();
     }
