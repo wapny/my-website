@@ -30,6 +30,7 @@
     function cleanup() {
       clearTimeout(timer);
       root.classList.remove('intro-on', 'intro-leaving');
+      root.classList.add('hero-enter');   // the hero content floats in over its stripes
       intro.remove();
       SKIP_EVENTS.forEach(function (t) { window.removeEventListener(t, skip); });
     }
