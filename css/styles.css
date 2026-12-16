@@ -165,6 +165,20 @@ a { color: inherit; }
 /* the word seen through the ripples (static filter, rendered once);
    transform = its resting pose, also the still frame of the calm version */
 .intro__word--ripple { filter: url(#introRipple); transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
+/* a second copy with another ripple pattern, laid over the word and faded
+   in and out very gently: the refraction seems to shift under the water */
+.intro__word--shift { filter: url(#introRipple2); transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
+
+/* the whole word sways very slightly, as if seen through moving water.
+   Only this wrapper's transform is animated, so the filtered words are
+   rendered once and never repainted. */
+.intro__sway {
+  display: grid;
+  place-items: center;
+  font-size: var(--size);   /* em below = the word's em */
+  will-change: transform;
+}
+.intro__sway > .intro__word { grid-area: 1 / 1; }
 
 /* --- the finale: a pebble, rings on the water, the hero opening ---------- */
 /* the radius of the opening; registered so it can be animated smoothly */
@@ -272,6 +286,13 @@ a { color: inherit; }
   animation: intro-word-rise 1s ease-out .3s 1 both,
              intro-word-fade 5s linear 1 both;
 }
+.intro.is-playing .intro__word--shift {
+  animation: intro-word-rise 1s ease-out .3s 1 both,
+             intro-word-shimmer 5s ease-in-out 1 both;
+}
+.intro.is-playing .intro__sway {
+  animation: intro-sway 6.5s ease-in-out -1.2s infinite alternate;
+}
 
 /* skip: JS freezes the current opacity, then this fades from there */
 .intro.is-leaving {
@@ -341,6 +362,21 @@ a { color: inherit; }
    then holds still at an even, soft blur — no drift, no second pass — and,
    once the pebble touches the water (3.1 s), fades out with the intro. Only
    ever seen through the ripples, never in focus. */
+/* slow, barely visible sway: a few px of drift, under 1° of lean */
+@keyframes intro-sway {
+  0%   { transform: translate3d(-.01em, .006em, 0) skewX(-.6deg) scale(1, 1.008); }
+  35%  { transform: translate3d(.007em, -.008em, 0) skewX(.4deg) scale(1.005, .994); }
+  70%  { transform: translate3d(-.004em, .009em, 0) skewX(.8deg) scale(.996, 1.006); }
+  100% { transform: translate3d(.01em, -.004em, 0) skewX(-.3deg) scale(1.004, .996); }
+}
+/* the shifted refraction: never more than a faint layer, gone before the end */
+@keyframes intro-word-shimmer {
+  0%, 20% { opacity: 0; }
+  36%     { opacity: .28; }
+  52%     { opacity: .06; }
+  68%     { opacity: .24; }
+  90%, 100% { opacity: 0; }
+}
 @keyframes intro-word-rise {
   from { transform: translate3d(-.025em, .08em, 0) scaleX(1.06); }
   to   { transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
