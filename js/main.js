@@ -11,7 +11,7 @@
   function clamp(v, min, max) { return v < min ? min : v > max ? max : v; }
 
   /* ------------------------------------------------------------------
-     1. Intro — plays once per browser session (see inline script in <head>)
+     1. Intro — plays on every full page load (see inline script in <head>)
         ≈5 s: calm water, a field of repeated "wapny" surfaces on it,
         a smooth swell travels through the field, then it all dissolves
         into the hero. One clock drives everything, so a skip can happen
@@ -35,8 +35,6 @@
     var ctx = canvas && canvas.getContext && canvas.getContext('2d');
 
     var finished = false, raf = 0, t0 = 0, timer = 0;
-
-    try { sessionStorage.setItem('wapny:intro-seen', '1'); } catch (e) {}
 
     function cleanup() {
       cancelAnimationFrame(raf);

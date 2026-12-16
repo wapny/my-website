@@ -6,20 +6,16 @@
   <title>WAPNY® — Independent web design</title>
   <meta name="description" content="WAPNY — independent web design. Work, services and process.">
 
-  <!-- Decide before first paint whether the intro plays (once per browser session). -->
+  <!-- Decide before first paint whether the intro plays: on every full page load.
+       Nothing is remembered between loads; once it ends the hero stays until the next load. -->
   <script>
     (function () {
       var root = document.documentElement;
-      var seen = false;
-      try { seen = sessionStorage.getItem('wapny:intro-seen') === '1'; } catch (e) {}
-      // ?intro=1 replays the intro, ?intro=0 skips it (handy while developing)
-      var q = /[?&]intro=([01])/.exec(location.search);
-      if (q) seen = q[1] === '0';
-      if (!seen) {
-        root.classList.add('intro-on');
-        // failsafe: never leave the intro on screen if scripts fail to load
-        setTimeout(function () { root.classList.remove('intro-on'); }, 7000);
-      }
+      // ?intro=0 skips the intro (handy while developing)
+      if (/[?&]intro=0(?:&|$)/.test(location.search)) return;
+      root.classList.add('intro-on');
+      // failsafe: never leave the intro on screen if scripts fail to load
+      setTimeout(function () { root.classList.remove('intro-on'); }, 7000);
     })();
   </script>
 
