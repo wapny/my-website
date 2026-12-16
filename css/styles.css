@@ -71,10 +71,9 @@ a { color: inherit; }
    once and only faded / drifted; the soft layer is a small,
    pre-softened image instead of a live blur.
      0–1 s     the water surface fades in
-     0.3–1 s   WAPNY rises into view, already blurred by the ripples
-     1–3.7 s   it rests on the moving water at an even softness
-     3.7–4.6 s it fades out, still blurred
-     4–5 s     the intro dissolves into the hero
+     0.3–1.3 s WAPNY rises into view once, already blurred by the ripples
+     1.3–4 s   it stays still on the moving water at an even softness
+     4–5 s     it fades out, still blurred, as the intro dissolves into the hero
    ========================================================================== */
 
 .intro { display: none; }
@@ -161,8 +160,9 @@ a { color: inherit; }
   opacity: 0;
   will-change: transform, opacity;
 }
-/* the same word seen through the ripples (static filter, rendered once) */
-.intro__word--ripple { filter: url(#introRipple); }
+/* the word seen through the ripples (static filter, rendered once);
+   transform = its resting pose, also the still frame of the calm version */
+.intro__word--ripple { filter: url(#introRipple); transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
 
 /* --- timeline: started by the .is-playing class (js/main.js) --- */
 .intro.is-playing {
@@ -187,7 +187,8 @@ a { color: inherit; }
              intro-light-glow 5.5s ease-in-out -2s infinite alternate;
 }
 .intro.is-playing .intro__word--ripple {
-  animation: intro-word-ripple 5s ease-in-out forwards;
+  animation: intro-word-rise 1s ease-out .3s 1 both,
+             intro-word-fade 5s linear 1 both;
 }
 
 /* skip: JS freezes the current opacity, then this fades from there */
@@ -230,15 +231,19 @@ a { color: inherit; }
   from { opacity: .25; }
   to   { opacity: .7; }
 }
-/* the word stays seen through the ripples for the whole intro — never in
-   focus: it rises into view, rests at an even softness (drifting slightly so
-   the refraction flows), then fades out still blurred, just before the hero */
-@keyframes intro-word-ripple {
-  0%, 6% { opacity: 0;   transform: translate3d(-.025em, .08em, 0) scaleX(1.06); }
-  20%    { opacity: .85; transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
-  48%    { opacity: .85; transform: translate3d(.012em, .02em, 0) scaleX(1.035); }
-  74%    { opacity: .85; transform: translate3d(-.008em, .03em, 0) scaleX(1.04); }
-  92%, 100% { opacity: 0; transform: translate3d(.02em, .06em, 0) scaleX(1.045); }
+/* The word appears once and stays: it rises into its place (0.3–1.3 s),
+   then holds still at an even, soft blur — no drift, no second pass — and
+   fades out together with the intro at the very end (4–5 s). It is only
+   ever seen through the ripples, never in focus. */
+@keyframes intro-word-rise {
+  from { transform: translate3d(-.025em, .08em, 0) scaleX(1.06); }
+  to   { transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
+}
+@keyframes intro-word-fade {
+  0%, 6% { opacity: 0;   animation-timing-function: ease-out; }
+  20%    { opacity: .85; }
+  80%    { opacity: .85; animation-timing-function: ease-in-out; }
+  100%   { opacity: 0; }
 }
 
 /* Reduced motion: a short, still frame that simply fades */
