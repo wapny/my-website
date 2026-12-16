@@ -349,7 +349,7 @@
     function unveil() {
       if (!gaps.length) return;
       // same order and timing as the CSS entrance (.hero-enter, --enter)
-      var START = 2600, STEP = 260, DUR = 1300, PAD = 24;
+      var START = 1200, STEP = 260, DUR = 1300, PAD = 24;
       var parts = [
         ['.site-header__logo', 0], ['.site-header__cta', 1],
         ['.nav-list > li:nth-child(1)', 2], ['.nav-list > li:nth-child(2)', 3],

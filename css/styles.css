@@ -204,7 +204,10 @@ a { color: inherit; }
   height: 8vmax;
   background: radial-gradient(circle closest-side, rgba(255, 255, 255, .75), rgba(255, 255, 255, .25) 45%, rgba(255, 255, 255, 0));
 }
-/* a ring of the ripple: a soft light crest with a faint shadow inside it.
+/* a ring of the ripple: a soft light crest between two faint troughs, so it
+   reads as a small wave rather than a line. Its strength varies around the
+   circle (a static conic mask), and every ring is a slightly different,
+   slightly turned ellipse — no two identical hard rings.
    Drawn small (cheap to rasterise) and scaled up — scaling only softens it. */
 .intro__ring {
   left: -20vmax;
@@ -212,11 +215,15 @@ a { color: inherit; }
   width: 40vmax;
   height: 40vmax;
   background: radial-gradient(circle closest-side,
-    rgba(255, 255, 255, 0) 62%,
-    rgba(14, 48, 70, .09) 66.5%,
-    rgba(255, 255, 255, .6) 69.5%,
-    rgba(255, 255, 255, .14) 72%,
-    rgba(255, 255, 255, 0) 75%);
+    rgba(255, 255, 255, 0) 58%,
+    rgba(14, 48, 70, .07) 63%,
+    rgba(255, 255, 255, .16) 66.5%,
+    rgba(255, 255, 255, .62) 69%,
+    rgba(255, 255, 255, .2) 71.5%,
+    rgba(14, 48, 70, .05) 74.5%,
+    rgba(255, 255, 255, 0) 79%);
+  -webkit-mask-image: conic-gradient(from var(--rot, 0deg), rgba(0, 0, 0, .5), #000 22%, rgba(0, 0, 0, .7) 41%, #000 63%, rgba(0, 0, 0, .45) 82%, rgba(0, 0, 0, .5));
+  mask-image: conic-gradient(from var(--rot, 0deg), rgba(0, 0, 0, .5), #000 22%, rgba(0, 0, 0, .7) 41%, #000 63%, rgba(0, 0, 0, .45) 82%, rgba(0, 0, 0, .5));
   transform: scale(.04);
 }
 
@@ -234,11 +241,15 @@ a { color: inherit; }
 .intro.is-playing .intro__touch {
   animation: intro-touch 800ms ease-out 2.98s both;
 }
-/* three rings, one after another, all spreading out by the end */
+/* four rings, each later one smaller, weaker and quicker: the swell spreads,
+   widens and dies down; all are gone by the end of the intro */
 .intro.is-playing .intro__ring {
-  --scale: calc(4.4 - var(--n) * .8);
-  animation: intro-ring calc(1900ms - var(--n) * 210ms) cubic-bezier(.25, .55, .4, 1) calc(3s + var(--n) * 260ms) both;
+  animation: intro-ring var(--dur) cubic-bezier(.2, .5, .35, 1) var(--delay) both;
 }
+.intro__ring:nth-child(3) { --delay: 3s;     --dur: 1980ms; --s: 4.6; --peak: .85; --rot: 12deg;  --ar: .93; }
+.intro__ring:nth-child(4) { --delay: 3.22s;  --dur: 1760ms; --s: 3.9; --peak: .7;  --rot: -24deg; --ar: .96; }
+.intro__ring:nth-child(5) { --delay: 3.46s;  --dur: 1520ms; --s: 3.2; --peak: .55; --rot: 47deg;  --ar: .91; }
+.intro__ring:nth-child(6) { --delay: 3.72s;  --dur: 1260ms; --s: 2.5; --peak: .4;  --rot: -63deg; --ar: .95; }
 .intro.is-playing .intro__water {
   animation: intro-water-in 1.6s cubic-bezier(.25, .1, .25, 1) forwards;
 }
@@ -288,11 +299,14 @@ a { color: inherit; }
   20%  { opacity: .8; }
   100% { opacity: 0;   transform: scale(1.7); }
 }
+/* the ring grows, eases out, turns a little and changes its oval as it
+   spreads, fading gradually like a real surface wave */
 @keyframes intro-ring {
-  0%   { opacity: 0;   transform: scale(.04); }
-  10%  { opacity: .95; }
-  55%  { opacity: .7; }
-  100% { opacity: 0;   transform: scale(var(--scale)); }
+  0%   { opacity: 0; transform: rotate(var(--rot)) scale(.05, calc(.05 * var(--ar))); }
+  12%  { opacity: var(--peak); }
+  45%  { opacity: calc(var(--peak) * .75);
+         transform: rotate(calc(var(--rot) + 7deg)) scale(calc(var(--s) * .52), calc(var(--s) * .52 * (2 - var(--ar)) * var(--ar))); }
+  100% { opacity: 0; transform: rotate(calc(var(--rot) + 13deg)) scale(var(--s), calc(var(--s) * (1 + var(--ar)) / 2)); }
 }
 @keyframes intro-water-in {
   0%    { opacity: 0; transform: scale(1.04); }
@@ -545,7 +559,7 @@ a { color: inherit; }
 /* --- Hero entrance after the intro ----------------------------------------
    While the intro is on, only the striped background of the hero (its lines
    and colour) is there. When the intro ends, JS adds .hero-enter: the stripes
-   flow gently for ≈2.6 s (js/main.js → initRipples → flow), then the
+   flow gently for ≈1.2 s (js/main.js → initRipples → flow), then the
    content floats up over them one piece after another (≈2.9 s more).
    `translate` (not `transform`) is used, so it adds to the elements' own
    transforms (portrait head, hover arrows) instead of replacing them. */
@@ -561,7 +575,7 @@ a { color: inherit; }
 .hero-enter .portrait,
 .hero-enter .venice-ext {
   animation: hero-float-in 1300ms cubic-bezier(.25, .8, .3, 1) both;
-  animation-delay: calc(2600ms + var(--enter, 0) * 260ms);
+  animation-delay: calc(1200ms + var(--enter, 0) * 260ms);
 }
 .hero-enter .site-header__logo        { --enter: 0; }
 .hero-enter .site-header__cta         { --enter: 1; }
