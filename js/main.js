@@ -30,7 +30,8 @@
     function cleanup() {
       clearTimeout(timer);
       root.classList.remove('intro-on', 'intro-leaving');
-      root.classList.add('hero-enter');   // the hero content floats in over its stripes
+      root.classList.add('hero-enter');   // stripes flow first, then the content floats in (CSS delays)
+      try { document.dispatchEvent(new CustomEvent('wapny:hero-enter')); } catch (e) {}
       intro.remove();
       SKIP_EVENTS.forEach(function (t) { window.removeEventListener(t, skip); });
     }
@@ -276,6 +277,42 @@
     update();
     finePointer.addEventListener && finePointer.addEventListener('change', update);
     reducedMotion.addEventListener && reducedMotion.addEventListener('change', update);
+
+    /* After the intro: before the content appears, the stripes flow for a
+       moment like slow water. Each line moves as a whole (transform only —
+       its shape is untouched), with a phase that shifts down the stack, so
+       neighbouring lines drift gently relative to one another. */
+    function flow() {
+      if (reducedMotion.matches) return;
+      var DURATION = 3600;               // rises 0–1.2 s, settles 2.2–3.6 s
+      var PERIOD = 3800;                 // one slow undulation, ms
+      var TAU = Math.PI * 2;
+      var start = 0;
+      lines.forEach(function (l) {
+        l.phase = (l.minY / VH) * TAU * 1.6;
+        l.el.style.transformOrigin = (VW / 2) + 'px ' + (VH / 2) + 'px';
+      });
+      function smooth(a, b, t) {
+        var x = clamp((t - a) / (b - a), 0, 1);
+        return x * x * (3 - 2 * x);
+      }
+      function step(now) {
+        if (!start) start = now;
+        var t = now - start;
+        var env = smooth(0, 1200, t) * (1 - smooth(2200, DURATION, t));
+        var w = t / PERIOD * TAU;
+        for (var i = 0; i < lines.length; i++) {
+          var ph = lines[i].phase;
+          var y = env * (7 * Math.sin(w - ph) + 2.5 * Math.sin(w * .6 + ph * 1.7));
+          var tilt = env * .3 * Math.sin(w * .8 - ph + 1);
+          lines[i].el.style.transform = 'translate(0px,' + y.toFixed(2) + 'px) skewY(' + tilt.toFixed(3) + 'deg)';
+        }
+        if (t < DURATION) requestAnimationFrame(step);
+        else lines.forEach(function (l) { l.el.style.transform = ''; });
+      }
+      requestAnimationFrame(step);
+    }
+    document.addEventListener('wapny:hero-enter', flow);
   }
 
   /* ------------------------------------------------------------------

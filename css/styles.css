@@ -458,8 +458,9 @@ a { color: inherit; }
 
 /* --- Hero entrance after the intro ----------------------------------------
    While the intro is on, only the striped background of the hero (its lines
-   and colour) is there. When the intro ends, JS adds .hero-enter and the
-   content floats up over the stripes one piece after another.
+   and colour) is there. When the intro ends, JS adds .hero-enter: the stripes
+   flow gently for ≈2.6 s (js/main.js → initRipples → flow), then the
+   content floats up over them one piece after another (≈2.9 s more).
    `translate` (not `transform`) is used, so it adds to the elements' own
    transforms (portrait head, hover arrows) instead of replacing them. */
 .intro-on .site-header__logo,
@@ -473,8 +474,8 @@ a { color: inherit; }
 .hero-enter .nav-list > li,
 .hero-enter .portrait,
 .hero-enter .venice-ext {
-  animation: hero-float-in 900ms cubic-bezier(.22, 1, .36, 1) both;
-  animation-delay: calc(180ms + var(--enter, 0) * 110ms);
+  animation: hero-float-in 1300ms cubic-bezier(.25, .8, .3, 1) both;
+  animation-delay: calc(2600ms + var(--enter, 0) * 260ms);
 }
 .hero-enter .site-header__logo        { --enter: 0; }
 .hero-enter .site-header__cta         { --enter: 1; }
@@ -485,7 +486,7 @@ a { color: inherit; }
 .hero-enter .venice-ext               { --enter: 6; }
 
 @keyframes hero-float-in {
-  from { opacity: 0; translate: 0 18px; }
+  from { opacity: 0; translate: 0 22px; }
   to   { opacity: 1; translate: 0 0; }
 }
 
