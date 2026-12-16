@@ -12,8 +12,8 @@
 
   /* ------------------------------------------------------------------
      1. Intro — plays on every full page load (see inline script in <head>)
-        ≈5 s: calm water fades in, WAPNY surfaces from the ripples, rests,
-        sinks back, and the intro dissolves into the hero.
+        ≈5 s: calm water fades in, a softly blurred WAPNY rises into view,
+        rests, fades out, and the intro dissolves into the hero.
         The whole timeline is CSS (transform / opacity on the compositor);
         JS only starts it, handles a skip and removes the intro at the end.
      ------------------------------------------------------------------ */
