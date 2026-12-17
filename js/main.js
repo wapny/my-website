@@ -77,76 +77,85 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — only the eyes follow the cursor
-        The head, hair, body and background never move. The irises (see
-        .portrait__eyes) move across the whites towards the cursor, quickly
-        but eased, and drift back to the centre when the cursor leaves the
-        page. Touch devices: no movement.
+     2a. Portrait — a small drop of water under the cursor
+        The portrait itself never moves. Over the photo, a ≈124 px circle
+        refracts it like water on glass (see .portrait__lens). The drop
+        follows the cursor directly — no trail — and its ripple grows a
+        little while the cursor moves, settling when it rests. It vanishes
+        as soon as the cursor leaves the photo. Touch devices: no effect.
      ------------------------------------------------------------------ */
-  function initEyes() {
-    var eyes = document.getElementById('portraitEyes');
-    if (!eyes) return;
-    var card = eyes.parentNode;
+  function initLens() {
+    var lens = document.getElementById('portraitLens');
+    var map = document.getElementById('portraitWaterMap');
+    if (!lens) return;
+    var card = lens.parentNode;
+    var scene = lens.firstElementChild;
 
-    var cur = { x: 0, y: 0 };
-    var tgt = { x: 0, y: 0 };
-    var raf = 0;
-    var active = false;
+    var D = 124;                         // matches --d in CSS
+    var BASE = 7, BOOST = 11;            // refraction at rest / extra while moving
+    var px = 0, py = 0, lastX = 0, lastY = 0, lastT = 0;
+    var energy = 0, scale = -1, cw = 0;
+    var raf = 0, inside = false, active = false;
 
-    function apply() {
-      eyes.style.setProperty('--gx', cur.x.toFixed(4));
-      eyes.style.setProperty('--gy', cur.y.toFixed(4));
+    function frame(now) {
+      raf = 0;
+      // where the drop is: straight under the cursor
+      lens.style.setProperty('--lx', (px - D / 2).toFixed(1) + 'px');
+      lens.style.setProperty('--ly', (py - D / 2).toFixed(1) + 'px');
+      scene.style.setProperty('--cx', px.toFixed(1) + 'px');
+      scene.style.setProperty('--cy', py.toFixed(1) + 'px');
+      // how fast it moves → how much the water stirs (eased both ways)
+      var dt = lastT ? Math.max(now - lastT, 1) : 16;
+      var speed = Math.sqrt((px - lastX) * (px - lastX) + (py - lastY) * (py - lastY)) / dt;
+      lastX = px; lastY = py; lastT = now;
+      energy += (clamp(speed / 1.2, 0, 1) - energy) * 0.12;
+      var s = Math.round((BASE + BOOST * energy) * 2) / 2;
+      if (map && s !== scale) { scale = s; map.setAttribute('scale', s); }
+      if (inside && energy > 0.01) raf = requestAnimationFrame(frame);
     }
-    function tick() {
-      var k = 0.2;                       // eased, but follows without lag
-      cur.x += (tgt.x - cur.x) * k;
-      cur.y += (tgt.y - cur.y) * k;
-      if (Math.abs(tgt.x - cur.x) + Math.abs(tgt.y - cur.y) > 0.001) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        cur.x = tgt.x; cur.y = tgt.y;
-        raf = 0;
-      }
-      apply();
-    }
-    function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+    function kick() { if (!raf) raf = requestAnimationFrame(frame); }
 
+    function onEnter(e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      var cs = getComputedStyle(card);
+      cw = parseFloat(cs.width) || card.offsetWidth;
+      scene.style.setProperty('--cw', cw + 'px');
+      scene.style.setProperty('--ch', (parseFloat(cs.height) || card.offsetHeight) + 'px');
+      inside = true;
+      onMove(e);
+      lastX = px; lastY = py; lastT = 0;
+      lens.classList.add('is-on');
+    }
     function onMove(e) {
       if (e.pointerType && e.pointerType !== 'mouse') return;
+      if (!inside) { onEnter(e); return; }   // the cursor was already over the photo
       var r = card.getBoundingClientRect();
-      // between the two eyes (≈ 53.9 %, 33.3 % of the card)
-      var dx = e.clientX - (r.left + r.width * 0.539);
-      var dy = e.clientY - (r.top + r.height * 0.333);
-      // a gaze direction: grows quickly away from the face and reaches the
-      // full range (set in CSS) a little beyond the portrait; kept inside a
-      // circle, so diagonals never push the iris into the corners
-      var d = Math.max(r.width * 0.45, 120);
-      var len = Math.sqrt(dx * dx + dy * dy + d * d);
-      var gx = dx / len * 1.35, gy = dy / len * 1.35;
-      var m = Math.sqrt(gx * gx + gy * gy);
-      if (m > 1) { gx /= m; gy /= m; }
-      tgt.x = gx;
-      tgt.y = gy;
+      var k = r.width / (cw || r.width || 1);   // the hero shrinks a little while covered
+      px = (e.clientX - r.left) / k;
+      py = (e.clientY - r.top) / k;
       kick();
     }
-    function neutral() { tgt.x = tgt.y = 0; kick(); }
-    function onOut(e) { if (!e.relatedTarget) neutral(); }   // left the page
+    function onLeave() {
+      inside = false;
+      energy = 0;
+      lens.classList.remove('is-on');
+    }
 
     function update() {
       var want = finePointer.matches && !reducedMotion.matches;
       if (want === active) return;
       active = want;
       if (want) {
-        window.addEventListener('pointermove', onMove, { passive: true });
-        document.addEventListener('mouseout', onOut);
-        window.addEventListener('blur', neutral);
+        card.addEventListener('pointerenter', onEnter);
+        card.addEventListener('pointermove', onMove, { passive: true });
+        card.addEventListener('pointerleave', onLeave);
+        window.addEventListener('blur', onLeave);
       } else {
-        window.removeEventListener('pointermove', onMove);
-        document.removeEventListener('mouseout', onOut);
-        window.removeEventListener('blur', neutral);
-        cancelAnimationFrame(raf); raf = 0;
-        cur.x = cur.y = tgt.x = tgt.y = 0;
-        apply();
+        card.removeEventListener('pointerenter', onEnter);
+        card.removeEventListener('pointermove', onMove);
+        card.removeEventListener('pointerleave', onLeave);
+        window.removeEventListener('blur', onLeave);
+        onLeave();
       }
     }
     update();
@@ -460,7 +469,7 @@
   }
 
   initIntro();
-  initEyes();
+  initLens();
   initRipples();
   initLayers();
   initForm();

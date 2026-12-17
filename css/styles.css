@@ -473,56 +473,59 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* Eyes. In the photo the eyes are narrowed by the smile and almost all
-   iris, so there is nothing to slide. Each eye opening (a soft ellipse, in %
-   of the card, so it fits every size) gets a white with lid shadows, and a
-   slightly smaller iris moves across it. The opening clips the iris, so it
-   never reaches the lids; the head and everything around stay still.
-   Measured in face-retouch.png (864×1536): eye centres (510, 726.6) and
-   (554.5, 734.2), openings ≈ 21×7.6 px, iris 7.5 px.
-   --gx / --gy (a direction, length ≤ 1) come from js/main.js (initEyes). */
-.portrait__eyes {
+/* Water lens (js/main.js → initLens): a small round drop of water under the
+   cursor. It is a copy of the photo (same layers, same size), shown only
+   inside a ≈124 px circle with a soft edge and refracted by a small static
+   SVG displacement filter — the filter covers only the circle, so it is
+   cheap. JS moves the circle with the cursor and the copy the opposite way,
+   so the copy stays aligned with the photo; it is enlarged a touch around
+   the cursor, like a drop. Nothing is left behind: outside the circle the
+   photo is untouched. Off on touch devices and with reduced motion. */
+.portrait__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.portrait__lens {
+  --d: 124px;
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.portrait__eye {
-  position: absolute;
-  width: 3.6%;
-  height: .897%;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
+  width: var(--d);
+  height: var(--d);
   overflow: hidden;
   border-radius: 50%;
-  -webkit-mask-image: radial-gradient(closest-side, #000 84%, rgba(0, 0, 0, 0) 100%);
-          mask-image: radial-gradient(closest-side, #000 84%, rgba(0, 0, 0, 0) 100%);
-  background: radial-gradient(ellipse 62% 80% at 50% 64%, #ccb8aa 0%, #b49d8f 55%, #7a5c4e 100%);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 140ms ease, visibility 0s linear 140ms;
+  filter: url(#portraitWater);
+  -webkit-mask-image: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, 0) 100%);
+          mask-image: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, 0) 100%);
+  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0);
+  will-change: transform, opacity;
 }
-.portrait__eye--l { left: 50.19%; top: 32.83%; }
-.portrait__eye--r { left: 57.75%; top: 33.73%; }
-/* the lash line and the shadow of the upper lid, over the iris */
-.portrait__eye::after {
+.portrait__lens.is-on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 140ms ease, visibility 0s;
+}
+/* the copy of the photo, the size of the card, moved back by the lens'
+   offset; --cx / --cy = the cursor in card px (the centre of the drop) */
+.portrait__lens-scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cw, 0px);
+  height: var(--ch, 0px);
+  transform-origin: var(--cx, 0px) var(--cy, 0px);
+  transform: translate3d(calc(var(--lx, 0px) * -1), calc(var(--ly, 0px) * -1), 0) scale(1.06);
+}
+/* a faint sheen on the drop: light caught on the water's surface */
+.portrait__lens::after {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(to bottom, rgba(34, 20, 16, .92) 0%, rgba(34, 20, 16, .45) 24%, rgba(34, 20, 16, 0) 52%),
-    linear-gradient(to top, rgba(70, 42, 32, .4) 0%, rgba(70, 42, 32, 0) 30%);
-}
-/* iris ≈ 35% of the opening's width; travel ±53% of its own width
-   (≈ ±4 px of the 21 px opening) sideways and ±16% up and down. It sits a
-   little high, under the upper lid, as a relaxed eye does. */
-.portrait__iris {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 35.4%;
-  aspect-ratio: 1;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 64% 34%, rgba(255, 248, 238, .9) 0 8%, rgba(255, 248, 238, 0) 16%),
-    radial-gradient(circle, #0a0707 0 33%, #3b2a21 40%, #57402f 66%, #231713 90%, rgba(35, 23, 19, 0) 100%);
-  transform: translate(calc(-50% + var(--gx, 0) * 53%), calc(-54% + var(--gy, 0) * 16%));
-  will-change: transform;
+    radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 34%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, .07) 86%, rgba(255, 255, 255, 0) 100%);
 }
 
 /* --- Venice architectural continuation (Figma 27:4) --- */
@@ -565,7 +568,7 @@ a { color: inherit; }
    flow gently for ≈1.2 s (js/main.js → initRipples → flow), then the
    content floats up over them one piece after another (≈2.9 s more).
    `translate` (not `transform`) is used, so it adds to the elements' own
-   transforms (portrait eyes, hover arrows) instead of replacing them. */
+   transforms (hover arrows) instead of replacing them. */
 .intro-on .site-header__logo,
 .intro-on .site-header__cta,
 .intro-on .nav-list > li,
