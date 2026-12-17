@@ -77,47 +77,70 @@
   }
 
   /* ------------------------------------------------------------------
-     1b. Flow — the hover effect of every link and button with text
+     1b. Accordion — the hover effect of every link and button with text
         Each text of a link or a button (not icons or aria-hidden parts)
-        gets a copy laid exactly over it, hidden: CSS (.flow) lets the
-        label flow into that copy once per hover. The original text stays
-        the real, readable one; the copy is aria-hidden. Links and buttons
-        added later are wrapped too (MutationObserver), so new buttons get
-        the effect without any extra markup.
+        is split into letters (see .acc in CSS). On each new hover — or
+        keyboard focus — the letters open out from the centre and close
+        back, once; the animation always plays to its end, so leaving
+        early never makes the letters jump. Links and buttons added later
+        are split too (MutationObserver). Touch devices: no effect.
      ------------------------------------------------------------------ */
-  function initFlow() {
+  function initAccordion() {
     var SEL = 'a[href], button, [role="button"], summary';
     var SKIP = { SCRIPT: 1, STYLE: 1, SVG: 1, svg: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1 };
+    var DUR = 800, STAGGER = 120;        // ms; matches the CSS animation
 
     function skipped(node, host) {
       for (var el = node.parentNode; el && el !== host.parentNode; el = el.parentNode) {
         if (el.nodeType !== 1) continue;
         if (SKIP[el.nodeName] || el.getAttribute('aria-hidden') === 'true') return true;
-        if (el.classList && el.classList.contains('flow')) return true;
+        if (el.classList && el.classList.contains('acc')) return true;
       }
       return false;
     }
 
-    function wrapText(t) {
-      var text = t.nodeValue;
-      var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+    // "Start a project" → hidden whole text + letters placed around the centre
+    function split(t, host) {
+      var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t.nodeValue);
       if (!m || !m[2]) return;
-      var flow = document.createElement('span');
-      flow.className = 'flow';
-      var line = document.createElement('span');
-      line.className = 'flow__line';
-      line.textContent = m[2];
-      var copy = document.createElement('span');
-      copy.className = 'flow__line flow__copy';
-      copy.setAttribute('aria-hidden', 'true');
-      copy.textContent = m[2];
-      flow.appendChild(line);
-      flow.appendChild(copy);
+      var chars = Array.from ? Array.from(m[2]) : m[2].split('');
+      var c = (chars.length - 1) / 2;
+      var acc = document.createElement('span');
+      acc.className = 'acc';
+      var sr = document.createElement('span');
+      sr.className = 'acc__sr';
+      sr.textContent = m[2];
+      var vis = document.createElement('span');
+      vis.setAttribute('aria-hidden', 'true');
+      chars.forEach(function (ch, i) {
+        if (/\s/.test(ch)) { vis.appendChild(document.createTextNode(ch)); return; }
+        var l = document.createElement('span');
+        l.className = 'acc__l';
+        l.textContent = ch;
+        var d = i - c;
+        l.style.setProperty('--a', d.toFixed(2));
+        l.style.setProperty('--ad', (c ? Math.abs(d) / c * STAGGER : 0).toFixed(0) + 'ms');
+        vis.appendChild(l);
+      });
+      acc.appendChild(sr);
+      acc.appendChild(vis);
       var parent = t.parentNode;
       if (m[1]) parent.insertBefore(document.createTextNode(m[1]), t);
-      parent.insertBefore(flow, t);
+      parent.insertBefore(acc, t);
       if (m[3]) parent.insertBefore(document.createTextNode(m[3]), t);
       parent.removeChild(t);
+    }
+
+    function play(host) {
+      if (host._accPlaying || !finePointer.matches || reducedMotion.matches) return;
+      host._accPlaying = true;
+      host.classList.remove('is-acc');
+      void host.offsetWidth;             // restart cleanly
+      host.classList.add('is-acc');
+      setTimeout(function () {
+        host.classList.remove('is-acc');
+        host._accPlaying = false;
+      }, DUR + STAGGER + 60);
     }
 
     function wrap(host) {
@@ -127,9 +150,17 @@
       while ((t = walker.nextNode())) {
         if (/\S/.test(t.nodeValue) && !skipped(t, host)) list.push(t);
       }
-      if (!list.length) return;
-      list.forEach(wrapText);
-      host.classList.add('flow-host');
+      list.forEach(function (n) { split(n, host); });
+      if (!host._acc && host.querySelector('.acc')) {
+        host._acc = true;
+        host.classList.add('acc-host');
+        host.addEventListener('mouseenter', function () { play(host); });
+        host.addEventListener('focus', function () {
+          var kb = true;
+          try { kb = host.matches(':focus-visible'); } catch (e) {}
+          if (kb) play(host);
+        });
+      }
     }
 
     function scan() {
@@ -149,7 +180,7 @@
             return;
           }
         }
-      }).observe(document.body, { childList: true, subtree: true, characterData: false });
+      }).observe(document.body, { childList: true, subtree: true });
     }
   }
 
@@ -768,7 +799,7 @@
   }
 
   initIntro();
-  initFlow();
+  initAccordion();
   initSmear();
   initRipples();
   initLayers();

@@ -397,83 +397,40 @@ a { color: inherit; }
 .site-header__cta-arrow { display: inline-block; transition: transform .3s var(--ease-out); }
 .site-header__cta:hover .site-header__cta-arrow { transform: translate(2px, -2px); }
 
-/* Flow: the hover effect of every link and button with text — now and later
-   (js/main.js → initFlow wraps their text and adds .flow-host). On each new
-   hover the label flows once into an identical copy of itself: the original
-   drifts diagonally up and away, softly blurred, while the copy rises out
-   of the water from below-left into place; a soft front sweeps across the
-   word from left to right, so it changes like a wave. It plays once and
-   rests on the copy while the cursor stays; leaving resets it instantly
-   (the two lines are identical, so the jump is invisible). At rest only
-   the original is seen. Off on touch devices and with reduced motion. */
-.flow {
-  position: relative;
-  display: inline-block;
-  text-decoration: inherit;
-}
-.flow__line {
-  display: block;
-  text-decoration: inherit;
-}
-.flow__copy {
+/* Accordion: the hover effect of every link and button with text — now and
+   later (js/main.js → initAccordion splits their text into letters and adds
+   .acc-host). On each new hover the letters open out from the centre like
+   the folds of an accordion, then calmly close back into the word (≈0.9 s,
+   once, played to the end). Letters move with relative offsets, which take
+   no room: the button keeps its width and nothing around it shifts. The
+   whole text stays available to screen readers (.acc__sr); the letters are
+   aria-hidden. Off on touch devices and with reduced motion. */
+.acc__sr {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  user-select: none;
-  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .flow-host:hover .flow__line,
-  .flow-host:focus-visible .flow__line {
-    --flow-blur: calc(.035em + 1px);
-    -webkit-mask-size: 300% 100%;
-            mask-size: 300% 100%;
-    -webkit-mask-repeat: no-repeat;
-            mask-repeat: no-repeat;
-    will-change: translate, transform, filter, opacity;
-  }
-  .flow-host:hover .flow__line:not(.flow__copy),
-  .flow-host:focus-visible .flow__line:not(.flow__copy) {
-    -webkit-mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
-            mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
-    animation: flow-out .9s cubic-bezier(.42, 0, .3, 1) both,
-               flow-sway-out .9s ease-in-out both;
-  }
-  .flow-host:hover .flow__copy,
-  .flow-host:focus-visible .flow__copy {
-    -webkit-mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
-            mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
-    animation: flow-in .92s cubic-bezier(.38, 0, .25, 1) .08s both,
-               flow-sway-in .92s ease-in-out .08s both;
-  }
+.acc__l {
+  position: relative;
+  left: 0;
 }
-/* One unbroken pass each (a single eased segment, so nothing stops and
-   starts halfway): the drift, the blur, the fade and the sweeping front
-   move together; a gentle sway of the letters runs alongside as a
-   separate animation, swinging softly through its turns like water. */
-/* the original: drifts up and to the right, blurs and dissolves */
-@keyframes flow-out {
-  from { translate: 0 0; filter: blur(0); opacity: 1;
-         -webkit-mask-position: 100% 0; mask-position: 100% 0; }
-  to   { translate: .07em -.14em; filter: blur(var(--flow-blur)); opacity: 0;
-         -webkit-mask-position: 0 0; mask-position: 0 0; }
+.acc-host.is-acc .acc__l {
+  animation: acc-fold .8s cubic-bezier(.45, 0, .35, 1) var(--ad, 0s) both;
 }
-@keyframes flow-sway-out {
-  0%   { transform: none; }
-  45%  { transform: skewX(-3.5deg); }
-  100% { transform: skewX(-1deg); }
+/* --a: the letter's place from the centre (…, -1, 0, 1, …) */
+@keyframes acc-fold {
+  0%, 100% { left: 0; }
+  45%      { left: calc(var(--a, 0) * .045em); }
 }
-/* the copy: comes up from below-left, out of focus, and settles sharp */
-@keyframes flow-in {
-  from { translate: -.07em .14em; filter: blur(var(--flow-blur)); opacity: 0;
-         -webkit-mask-position: 100% 0; mask-position: 100% 0; }
-  to   { translate: 0 0; filter: blur(0); opacity: 1;
-         -webkit-mask-position: 0 0; mask-position: 0 0; }
-}
-@keyframes flow-sway-in {
-  0%   { transform: skewX(3deg); }
-  55%  { transform: skewX(-1.2deg); }
-  100% { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .acc-host.is-acc .acc__l { animation: none; }
 }
 
 /* --- nav + portrait row --- */
