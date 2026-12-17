@@ -752,66 +752,97 @@
   }
 
   /* ------------------------------------------------------------------
-     3. Layered transition — Contact rises over the sticky hero
-        Its top edge is a soft wave (.contact__wave) driven by the scroll:
-        it swells as the layer comes in, travels along as you scroll on,
-        and dies down into a straight edge by the time the layer covers
-        the screen. The shape eases towards the scroll position (no jumps
-        on wheel steps) and stops redrawing as soon as it has caught up —
-        nothing moves by itself. Reduced motion: a straight edge.
+     3. Layered transition — Contact washes up over the sticky hero
+        The layer still slides over the hero with the scroll. Its leading
+        edge is a shoreline (.contact__shore): a gently uneven edge of the
+        same black with a little soft foam, like the sea running up the
+        sand. All of it is tied to the scroll, only while scrolling down:
+        the further you scroll, the further the water has come, with small
+        shifts along the edge. By the time the layer is in place the edge
+        is straight and the foam gone — a plain black section.
+        Scrolling back up plays nothing in reverse: the edge just flattens
+        within a short distance and the layer leaves with the scroll.
+        The shape eases towards the scroll (no jumps on wheel steps) and
+        stops redrawing once it has caught up. Reduced motion: no shore.
      ------------------------------------------------------------------ */
   function initLayers() {
     var page = document.querySelector('.page');
     var contact = document.getElementById('contact');
     if (!page || !contact) return;
 
-    var wave = contact.querySelector('.contact__wave');
-    var path = wave && wave.querySelector('path');
-    var target = 0, cur = -1, wraf = 0, shown = false;
+    var shore = contact.querySelector('.contact__shore');
+    var water = shore && shore.querySelector('.contact__shore-water');
+    var foamEdge = shore && shore.querySelector('.contact__shore-foam-edge');
+    var foamLace = shore && shore.querySelector('.contact__shore-foam-lace');
     var TAU = Math.PI * 2;
-    var N = 24;                          // points along the edge (joined smoothly)
+    var N = 32;                          // points along the edge (joined smoothly)
+    var BACK = 0.08;                     // scrolling up: flat within 8 % of the way
+    var target = 0, cur = -1, raf = 0, shown = false;
+    var reach = 0;                       // furthest point of this run down
 
     function smooth(a, b, t) {
       var x = clamp((t - a) / (b - a), 0, 1);
       return x * x * (3 - 2 * x);
     }
-    // 0 → 1 as the layer enters, back to 0 before it fills the screen
-    function envelope(q) { return smooth(0, 0.18, q) * (1 - smooth(0.5, 0.92, q)); }
+    // the water comes in, then lies down flat before the layer is in place
+    function envelope(q) { return smooth(0, 0.12, q) * (1 - smooth(0.6, 0.93, q)); }
 
-    function draw(q) {
-      var env = envelope(q);
-      if (env < 0.002) {
-        if (shown) { wave.style.visibility = 'hidden'; shown = false; }
-        return;
-      }
-      var ph = q * TAU * 1.1;            // the wave travels as you scroll
-      var pts = [];
-      for (var i = 0; i <= N; i++) {
-        var x = i / N;
-        // two gentle swells of different lengths, never below the edge
-        var h = 0.62 * (0.5 + 0.5 * Math.sin(TAU * 1.15 * x + ph)) +
-                0.38 * (0.5 + 0.5 * Math.sin(TAU * 2.3 * x - ph * 1.6 + 1.3));
-        pts.push([x * 1000, 100 - 92 * env * h]);
-      }
-      // a smooth curve through the points (Catmull-Rom → cubic Bézier)
-      var d = 'M0,101 L' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(2);
-      for (var j = 0; j < N; j++) {
-        var p0 = pts[Math.max(j - 1, 0)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[Math.min(j + 2, N)];
+    // a smooth curve through points (Catmull-Rom → cubic Bézier)
+    function curve(pts) {
+      var d = '';
+      for (var j = 0; j < pts.length - 1; j++) {
+        var p0 = pts[Math.max(j - 1, 0)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[Math.min(j + 2, pts.length - 1)];
         d += ' C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ',' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(2) +
              ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ',' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(2) +
              ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(2);
       }
-      d += ' L1000,101 Z';
-      path.setAttribute('d', d);
-      if (!shown) { wave.style.visibility = 'visible'; shown = true; }
+      return d;
     }
-    function waveTick() {
-      wraf = 0;
+
+    function draw(q) {
+      // scrolling up: the edge lies down over a short distance, no reverse wave
+      var back = 1 - smooth(0, BACK, reach - q);
+      var env = envelope(q) * back;
+      if (env < 0.003) {
+        if (shown) { shore.style.visibility = 'hidden'; shown = false; }
+        return;
+      }
+      // the shape barely changes: an uneven shoreline that shifts a little
+      // as the water comes further in (driven by how far you have scrolled)
+      var s = reach;
+      var edge = [], lace = [];
+      for (var i = 0; i <= N; i++) {
+        var x = i / N;
+        var h = 0.55 +
+          0.24 * Math.sin(TAU * 0.72 * x + 0.8 + s * 0.9) +
+          0.13 * Math.sin(TAU * 1.85 * x + 2.3 - s * 1.4) +
+          0.05 * Math.sin(TAU * 4.6 * x + 1.1 + s * 5.0);     // small ripples at the edge
+        h = clamp(h, 0.05, 1);
+        var y = 100 - 88 * env * h;
+        edge.push([x * 1000, y]);
+        // the lace trails a little behind the edge, on the dark water
+        lace.push([x * 1000, Math.min(100, y + 7 + 4 * Math.sin(TAU * 3.1 * x + s * 3))]);
+      }
+      water.setAttribute('d', 'M0,101 L0,' + edge[0][1].toFixed(2) + curve(edge) + ' L1000,101 Z');
+      foamEdge.setAttribute('d', 'M0,' + edge[0][1].toFixed(2) + curve(edge));
+      foamLace.setAttribute('d', 'M0,' + lace[0][1].toFixed(2) + curve(lace));
+      // the foam moves with the edge and thins out as the water settles
+      var foam = smooth(0.08, 0.35, env);
+      foamEdge.style.opacity = (0.78 * foam).toFixed(3);
+      foamLace.style.opacity = (0.42 * foam).toFixed(3);
+      foamEdge.style.strokeDashoffset = (-s * 160).toFixed(1);
+      foamLace.style.strokeDashoffset = (s * 90).toFixed(1);
+      if (!shown) { shore.style.visibility = 'visible'; shown = true; }
+    }
+    function tick() {
+      raf = 0;
       if (cur < 0) cur = target;
-      cur += (target - cur) * 0.2;
+      cur += (target - cur) * 0.22;
       if (Math.abs(target - cur) < 0.0005) cur = target;
+      if (cur > reach) reach = cur;      // how far the water has come this run
+      if (cur <= 0.001) reach = 0;       // layer gone: the next run starts fresh
       draw(cur);
-      if (cur !== target) wraf = requestAnimationFrame(waveTick);
+      if (cur !== target) raf = requestAnimationFrame(tick);
     }
 
     var ticking = false;
@@ -822,11 +853,11 @@
       var p = clamp(1 - top / vh, 0, 1);
       page.style.setProperty('--cover', p.toFixed(4));
       if (p > 0.12) contact.classList.add('is-in');
-      if (path && !reducedMotion.matches) {
+      if (water && !reducedMotion.matches) {
         target = p;
-        if (!wraf) wraf = requestAnimationFrame(waveTick);
+        if (!raf) raf = requestAnimationFrame(tick);
       } else if (shown) {
-        wave.style.visibility = 'hidden'; shown = false;
+        shore.style.visibility = 'hidden'; shown = false;
       }
     }
     function onScroll() {
