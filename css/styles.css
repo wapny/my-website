@@ -473,28 +473,55 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* Eyes: a copy of the face, visible only inside the two eye openings (soft
-   ellipses, in % of the card, so they fit every size). Only the image inside
-   them shifts — by about a pixel — so the irises look towards the cursor
-   while the lids, the head and everything around stay where they are.
-   --gx / --gy ∈ [-1, 1] come from js/main.js (initEyes). */
+/* Eyes. In the photo the eyes are narrowed by the smile and almost all
+   iris, so there is nothing to slide. Each eye opening (a soft ellipse, in %
+   of the card, so it fits every size) gets a white with lid shadows, and a
+   slightly smaller iris moves across it. The opening clips the iris, so it
+   never reaches the lids; the head and everything around stay still.
+   Measured in face-retouch.png (864×1536): eye centres (510, 726.6) and
+   (554.5, 734.2), openings ≈ 21×7.6 px, iris 7.5 px.
+   --gx / --gy (a direction, length ≤ 1) come from js/main.js (initEyes). */
 .portrait__eyes {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  -webkit-mask-image:
-    radial-gradient(1.62% .425% at 50.08% 32.83%, #000 50%, rgba(0, 0, 0, 0) 100%),
-    radial-gradient(1.62% .449% at 57.62% 33.75%, #000 50%, rgba(0, 0, 0, 0) 100%);
-          mask-image:
-    radial-gradient(1.62% .425% at 50.08% 32.83%, #000 50%, rgba(0, 0, 0, 0) 100%),
-    radial-gradient(1.62% .449% at 57.62% 33.75%, #000 50%, rgba(0, 0, 0, 0) 100%);
-  -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
+  pointer-events: none;
 }
-/* % of the image itself: ±0.185% of its width ≈ ±1.6 source px sideways,
-   ±0.04% of its height ≈ ±0.6 px up and down — a natural, small range */
-.portrait__eyes > .portrait__img {
-  transform: translate3d(calc(var(--gx, 0) * .185%), calc(var(--gy, 0) * .04%), 0);
+.portrait__eye {
+  position: absolute;
+  width: 3.6%;
+  height: .897%;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  border-radius: 50%;
+  -webkit-mask-image: radial-gradient(closest-side, #000 84%, rgba(0, 0, 0, 0) 100%);
+          mask-image: radial-gradient(closest-side, #000 84%, rgba(0, 0, 0, 0) 100%);
+  background: radial-gradient(ellipse 62% 80% at 50% 64%, #ccb8aa 0%, #b49d8f 55%, #7a5c4e 100%);
+}
+.portrait__eye--l { left: 50.19%; top: 32.83%; }
+.portrait__eye--r { left: 57.75%; top: 33.73%; }
+/* the lash line and the shadow of the upper lid, over the iris */
+.portrait__eye::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(34, 20, 16, .92) 0%, rgba(34, 20, 16, .45) 24%, rgba(34, 20, 16, 0) 52%),
+    linear-gradient(to top, rgba(70, 42, 32, .4) 0%, rgba(70, 42, 32, 0) 30%);
+}
+/* iris ≈ 35% of the opening's width; travel ±53% of its own width
+   (≈ ±4 px of the 21 px opening) sideways and ±16% up and down. It sits a
+   little high, under the upper lid, as a relaxed eye does. */
+.portrait__iris {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 35.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 64% 34%, rgba(255, 248, 238, .9) 0 8%, rgba(255, 248, 238, 0) 16%),
+    radial-gradient(circle, #0a0707 0 33%, #3b2a21 40%, #57402f 66%, #231713 90%, rgba(35, 23, 19, 0) 100%);
+  transform: translate(calc(-50% + var(--gx, 0) * 53%), calc(-54% + var(--gy, 0) * 16%));
   will-change: transform;
 }
 

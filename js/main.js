@@ -78,10 +78,10 @@
 
   /* ------------------------------------------------------------------
      2a. Portrait — only the eyes follow the cursor
-        The head, hair, body and background never move. The irises (a
-        masked copy of the face, see .portrait__eyes) shift by about a
-        pixel towards the cursor, eased, and drift back to a neutral gaze
-        when the cursor leaves the page. Touch devices: no movement.
+        The head, hair, body and background never move. The irises (see
+        .portrait__eyes) move across the whites towards the cursor, quickly
+        but eased, and drift back to the centre when the cursor leaves the
+        page. Touch devices: no movement.
      ------------------------------------------------------------------ */
   function initEyes() {
     var eyes = document.getElementById('portraitEyes');
@@ -98,7 +98,7 @@
       eyes.style.setProperty('--gy', cur.y.toFixed(4));
     }
     function tick() {
-      var k = 0.09;                      // calm easing, no jumps
+      var k = 0.2;                       // eased, but follows without lag
       cur.x += (tgt.x - cur.x) * k;
       cur.y += (tgt.y - cur.y) * k;
       if (Math.abs(tgt.x - cur.x) + Math.abs(tgt.y - cur.y) > 0.001) {
@@ -117,12 +117,16 @@
       // between the two eyes (≈ 53.9 %, 33.3 % of the card)
       var dx = e.clientX - (r.left + r.width * 0.539);
       var dy = e.clientY - (r.top + r.height * 0.333);
-      // a gaze direction: grows quickly near the face, then saturates
-      // softly — never more than the small range set in CSS
-      var d = Math.max(r.width * 0.9, 160);
+      // a gaze direction: grows quickly away from the face and reaches the
+      // full range (set in CSS) a little beyond the portrait; kept inside a
+      // circle, so diagonals never push the iris into the corners
+      var d = Math.max(r.width * 0.45, 120);
       var len = Math.sqrt(dx * dx + dy * dy + d * d);
-      tgt.x = clamp(dx / len * 1.25, -1, 1);
-      tgt.y = clamp(dy / len * 1.25, -1, 1);
+      var gx = dx / len * 1.35, gy = dy / len * 1.35;
+      var m = Math.sqrt(gx * gx + gy * gy);
+      if (m > 1) { gx /= m; gy /= m; }
+      tgt.x = gx;
+      tgt.y = gy;
       kick();
     }
     function neutral() { tgt.x = tgt.y = 0; kick(); }
