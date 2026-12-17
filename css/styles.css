@@ -64,18 +64,19 @@ a { color: inherit; }
    1. Intro — ≈5 s: WAPNY on calm water (Figma 4:3)
    The water is the real photo in three layers that drift slowly in
    different directions: their highlights interfere like moving caustics.
-   WAPNY is only ever seen through the ripples: soft and blurred throughout.
+   The intro is built around the focus of WAPNY: soft at first, slowly
+   sharp in the middle, then soft again as it fades away with the intro.
    Performance: everything is CSS animation, almost all of it transform /
-   opacity on the compositor (only the opening mask repaints, for 2 s).
-   The refraction is a *static* SVG filter on a copy of the word, rendered
-   once and only faded / drifted; the soft layer is a small,
-   pre-softened image instead of a live blur.
-     0–1 s     the water surface fades in
-     0.3–1.3 s WAPNY rises into view once, already blurred by the ripples
-     1.3–3 s   it stays still on the moving water at an even softness
-     2.6–3 s   a small pebble falls towards the centre and touches the water
-     3–5 s     rings spread from it; the intro opens from the centre with them,
-               revealing the hero stripes, while WAPNY and the water fade out
+   opacity on the compositor; only the plain copy of the word animates a
+   blur (one text element). The refraction is a *static* SVG filter on two
+   copies of the word, rendered once and only faded / drifted; the soft
+   water layer is a small, pre-softened image instead of a live blur.
+     0–1.6 s   the water surface fades in
+     0.3–1.3 s WAPNY rises into view, softly blurred by the ripples
+     1.1–2.6 s it slowly comes into focus: the refraction melts away
+     2.6–3.4 s it rests, sharp, on the moving water
+     3.4–4.6 s it gradually goes soft again and fades out
+     4.4–5 s   the whole intro fades and the hero appears
    ========================================================================== */
 
 .intro { display: none; }
@@ -168,6 +169,8 @@ a { color: inherit; }
 /* a second copy with another ripple pattern, laid over the word and faded
    in and out very gently: the refraction seems to shift under the water */
 .intro__word--shift { filter: url(#introRipple2); transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
+/* the plain word: its blur is animated, so it focuses and defocuses softly */
+.intro__word--focus { filter: blur(.075em); transform: translate3d(-.01em, .045em, 0) scaleX(1.045); will-change: transform, opacity, filter; }
 
 /* the whole word sways very slightly, as if seen through moving water.
    Only this wrapper's transform is animated, so the filtered words are
@@ -180,90 +183,10 @@ a { color: inherit; }
 }
 .intro__sway > .intro__word { grid-area: 1 / 1; }
 
-/* --- the finale: a pebble, rings on the water, the hero opening ---------- */
-/* the radius of the opening; registered so it can be animated smoothly */
-@property --intro-reveal {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-.intro__drop {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.intro__drop > span {
-  position: absolute;
-  border-radius: 50%;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-/* barely there: a soft dark speck falling towards the surface */
-.intro__pebble {
-  left: -6px;
-  top: -6px;
-  width: 12px;
-  height: 12px;
-  background: radial-gradient(circle, rgba(14, 36, 51, .6), rgba(14, 36, 51, 0) 70%);
-}
-/* the moment it touches the water: a soft glint, not a splash */
-.intro__touch {
-  left: -4vmax;
-  top: -4vmax;
-  width: 8vmax;
-  height: 8vmax;
-  background: radial-gradient(circle closest-side, rgba(255, 255, 255, .75), rgba(255, 255, 255, .25) 45%, rgba(255, 255, 255, 0));
-}
-/* a ring of the ripple: a soft light crest between two faint troughs, so it
-   reads as a small wave rather than a line. Its strength varies around the
-   circle (a static conic mask), and every ring is a slightly different,
-   slightly turned ellipse — no two identical hard rings.
-   Drawn small (cheap to rasterise) and scaled up — scaling only softens it. */
-.intro__ring {
-  left: -20vmax;
-  top: -20vmax;
-  width: 40vmax;
-  height: 40vmax;
-  background: radial-gradient(circle closest-side,
-    rgba(255, 255, 255, 0) 58%,
-    rgba(14, 48, 70, .07) 63%,
-    rgba(255, 255, 255, .16) 66.5%,
-    rgba(255, 255, 255, .62) 69%,
-    rgba(255, 255, 255, .2) 71.5%,
-    rgba(14, 48, 70, .05) 74.5%,
-    rgba(255, 255, 255, 0) 79%);
-  -webkit-mask-image: conic-gradient(from var(--rot, 0deg), rgba(0, 0, 0, .5), #000 22%, rgba(0, 0, 0, .7) 41%, #000 63%, rgba(0, 0, 0, .45) 82%, rgba(0, 0, 0, .5));
-  mask-image: conic-gradient(from var(--rot, 0deg), rgba(0, 0, 0, .5), #000 22%, rgba(0, 0, 0, .7) 41%, #000 63%, rgba(0, 0, 0, .45) 82%, rgba(0, 0, 0, .5));
-  transform: scale(.04);
-}
-
 /* --- timeline: started by the .is-playing class (js/main.js) --- */
 .intro.is-playing {
-  /* opens from the centre (soft-edged hole) as the rings spread, 3–5 s */
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) calc(var(--intro-reveal) * .5), #000 var(--intro-reveal));
-  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) calc(var(--intro-reveal) * .5), #000 var(--intro-reveal));
-  animation: intro-out 5s linear forwards,
-             intro-reveal 2s cubic-bezier(.45, .05, .35, 1) 3s both;
+  animation: intro-out 5s linear forwards;
 }
-.intro.is-playing .intro__pebble {
-  animation: intro-pebble 450ms cubic-bezier(.5, 0, .9, .6) 2.55s both;
-}
-.intro.is-playing .intro__touch {
-  animation: intro-touch 800ms ease-out 2.98s both;
-}
-/* four rings, each later one smaller, weaker and quicker: the swell spreads,
-   widens and dies down; all are gone by the end of the intro */
-.intro.is-playing .intro__ring {
-  animation: intro-ring var(--dur) cubic-bezier(.2, .5, .35, 1) var(--delay) both;
-}
-.intro__ring:nth-child(3) { --delay: 3s;     --dur: 1980ms; --s: 4.6; --peak: .85; --rot: 12deg;  --ar: .93; }
-.intro__ring:nth-child(4) { --delay: 3.22s;  --dur: 1760ms; --s: 3.9; --peak: .7;  --rot: -24deg; --ar: .96; }
-.intro__ring:nth-child(5) { --delay: 3.46s;  --dur: 1520ms; --s: 3.2; --peak: .55; --rot: 47deg;  --ar: .91; }
-.intro__ring:nth-child(6) { --delay: 3.72s;  --dur: 1260ms; --s: 2.5; --peak: .4;  --rot: -63deg; --ar: .95; }
 .intro.is-playing .intro__water {
   animation: intro-water-in 1.6s cubic-bezier(.25, .1, .25, 1) forwards;
 }
@@ -290,6 +213,11 @@ a { color: inherit; }
   animation: intro-word-rise 1s ease-out .3s 1 both,
              intro-word-shimmer 5s ease-in-out 1 both;
 }
+.intro.is-playing .intro__word--focus {
+  animation: intro-word-rise 1s ease-out .3s 1 both,
+             intro-focus-blur 5s linear 1 both,
+             intro-focus-fade 5s linear 1 both;
+}
 .intro.is-playing .intro__sway {
   animation: intro-sway 6.5s ease-in-out -1.2s infinite alternate;
 }
@@ -304,30 +232,6 @@ a { color: inherit; }
 @keyframes intro-out {
   0%, 88% { opacity: 1; animation-timing-function: ease-in-out; }
   100%    { opacity: 0; }
-}
-@keyframes intro-reveal {
-  from { --intro-reveal: 0px; }
-  to   { --intro-reveal: 130vmax; }
-}
-@keyframes intro-pebble {
-  0%   { opacity: 0;   transform: translate3d(0, -24vh, 0) scale(1.5); }
-  35%  { opacity: .45; }
-  85%  { opacity: .35; }
-  100% { opacity: 0;   transform: translate3d(0, 0, 0) scale(.5); }
-}
-@keyframes intro-touch {
-  0%   { opacity: 0;   transform: scale(.15); }
-  20%  { opacity: .8; }
-  100% { opacity: 0;   transform: scale(1.7); }
-}
-/* the ring grows, eases out, turns a little and changes its oval as it
-   spreads, fading gradually like a real surface wave */
-@keyframes intro-ring {
-  0%   { opacity: 0; transform: rotate(var(--rot)) scale(.05, calc(.05 * var(--ar))); }
-  12%  { opacity: var(--peak); }
-  45%  { opacity: calc(var(--peak) * .75);
-         transform: rotate(calc(var(--rot) + 7deg)) scale(calc(var(--s) * .52), calc(var(--s) * .52 * (2 - var(--ar)) * var(--ar))); }
-  100% { opacity: 0; transform: rotate(calc(var(--rot) + 13deg)) scale(var(--s), calc(var(--s) * (1 + var(--ar)) / 2)); }
 }
 @keyframes intro-water-in {
   0%    { opacity: 0; transform: scale(1.04); }
@@ -358,10 +262,11 @@ a { color: inherit; }
   from { opacity: .25; }
   to   { opacity: .7; }
 }
-/* The word appears once and stays: it rises into its place (0.3–1.3 s),
-   then holds still at an even, soft blur — no drift, no second pass — and,
-   once the pebble touches the water (3.1 s), fades out with the intro. Only
-   ever seen through the ripples, never in focus. */
+/* The word rises into its place softly blurred (0.3–1.3 s), slowly comes
+   into focus (1.1–2.6 s), rests sharp (2.6–3.4 s), then goes soft again
+   and fades out with the intro (3.4–4.8 s). The refracted copies carry the
+   soft phases and melt away while the plain copy is in focus. Every
+   keyframe eases in and out, so the focus never jumps. */
 /* slow, barely visible sway: a few px of drift, under 1° of lean */
 @keyframes intro-sway {
   0%   { transform: translate3d(-.01em, .006em, 0) skewX(-.6deg) scale(1, 1.008); }
@@ -371,26 +276,42 @@ a { color: inherit; }
 }
 /* the shifted refraction: never more than a faint layer, gone before the end */
 @keyframes intro-word-shimmer {
-  0%, 20% { opacity: 0; }
-  36%     { opacity: .28; }
-  52%     { opacity: .06; }
-  68%     { opacity: .24; }
-  90%, 100% { opacity: 0; }
+  0%, 12%   { opacity: 0;   animation-timing-function: ease-in-out; }
+  28%       { opacity: .24; animation-timing-function: ease-in-out; }
+  48%, 70%  { opacity: 0;   animation-timing-function: ease-in-out; }
+  84%       { opacity: .18; animation-timing-function: ease-in-out; }
+  100%      { opacity: 0; }
+}
+/* the plain word: soft → sharp → soft */
+@keyframes intro-focus-blur {
+  0%, 22% { filter: blur(.075em); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  52%     { filter: blur(0);      animation-timing-function: linear; }
+  68%     { filter: blur(0);      animation-timing-function: cubic-bezier(.5, 0, .6, 1); }
+  96%, 100% { filter: blur(.08em); }
+}
+@keyframes intro-focus-fade {
+  0%, 6%  { opacity: 0;  animation-timing-function: ease-out; }
+  24%     { opacity: .9; }
+  72%     { opacity: .9; animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  96%, 100% { opacity: 0; }
 }
 @keyframes intro-word-rise {
   from { transform: translate3d(-.025em, .08em, 0) scaleX(1.06); }
   to   { transform: translate3d(-.01em, .045em, 0) scaleX(1.045); }
 }
+/* the refracted word: there while out of focus, melts away as it sharpens,
+   and returns faintly as the word goes soft again */
 @keyframes intro-word-fade {
-  0%, 6% { opacity: 0;   animation-timing-function: ease-out; }
-  20%    { opacity: .85; }
-  62%    { opacity: .85; animation-timing-function: ease-in-out; }
-  100%   { opacity: 0; }
+  0%, 6%  { opacity: 0;   animation-timing-function: ease-out; }
+  20%     { opacity: .6;  animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  50%, 68% { opacity: 0;  animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  86%     { opacity: .35; animation-timing-function: ease-in-out; }
+  100%    { opacity: 0; }
 }
 
 /* Reduced motion: a short, still frame that simply fades */
 .intro.is-calm .intro__water { opacity: 1; }
-.intro.is-calm .intro__word--ripple { opacity: .85; }
+.intro.is-calm .intro__word--focus { opacity: .9; filter: blur(.03em); }
 .intro.is-calm.is-leaving { transition-duration: 300ms; }
 
 /* ==========================================================================

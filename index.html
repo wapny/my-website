@@ -37,7 +37,7 @@
       <div class="intro__light"></div>
     </div>
     <!-- WAPNY seen through the water: a static refraction filter (rendered once)
-         on the word, which stays soft for the whole intro -->
+         on the word while it is out of focus -->
     <svg class="intro__defs" width="0" height="0" focusable="false">
       <filter id="introRipple" x="-8%" y="-25%" width="116%" height="150%" color-interpolation-filters="sRGB">
         <feTurbulence type="fractalNoise" baseFrequency="0.004 0.022" numOctaves="2" seed="7" result="ripples"/>
@@ -55,16 +55,9 @@
       <div class="intro__sway">
         <p class="intro__word intro__word--ripple">WAPNY</p>
         <p class="intro__word intro__word--shift">WAPNY</p>
+        <!-- the same word without refraction: it comes into focus mid-intro -->
+        <p class="intro__word intro__word--focus">WAPNY</p>
       </div>
-    </div>
-    <!-- the finale: a small pebble touches the water, rings spread and open the hero -->
-    <div class="intro__drop">
-      <span class="intro__pebble"></span>
-      <span class="intro__touch"></span>
-      <span class="intro__ring"></span>
-      <span class="intro__ring"></span>
-      <span class="intro__ring"></span>
-      <span class="intro__ring"></span>
     </div>
   </div>
 
