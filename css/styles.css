@@ -459,8 +459,7 @@ a { color: inherit; }
 }
 
 /* Head (Figma 38:4/38:6): the face retouch, masked by the soft radial
-   "Soft facial blend" at 183,134 (136×156). The whole layer rotates around
-   the neck, so the head turns while the shoulders stay. */
+   "Soft facial blend" at 183,134 (136×156). Static: the head never moves. */
 .portrait__head {
   position: absolute;
   inset: 0;
@@ -472,10 +471,30 @@ a { color: inherit; }
           mask-position: calc(183 * var(--u)) calc(134 * var(--u));
   -webkit-mask-size: calc(136 * var(--u)) calc(156 * var(--u));
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
-  transform-origin: calc(251 * var(--u)) calc(282 * var(--u));
-  transform:
-    translate3d(calc(var(--hx, 0) * var(--u)), calc(var(--hy, 0) * var(--u)), 0)
-    rotate(calc(var(--hr, 0) * 1deg));
+}
+
+/* Eyes: a copy of the face, visible only inside the two eye openings (soft
+   ellipses, in % of the card, so they fit every size). Only the image inside
+   them shifts — by about a pixel — so the irises look towards the cursor
+   while the lids, the head and everything around stay where they are.
+   --gx / --gy ∈ [-1, 1] come from js/main.js (initEyes). */
+.portrait__eyes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image:
+    radial-gradient(1.62% .425% at 50.08% 32.83%, #000 50%, rgba(0, 0, 0, 0) 100%),
+    radial-gradient(1.62% .449% at 57.62% 33.75%, #000 50%, rgba(0, 0, 0, 0) 100%);
+          mask-image:
+    radial-gradient(1.62% .425% at 50.08% 32.83%, #000 50%, rgba(0, 0, 0, 0) 100%),
+    radial-gradient(1.62% .449% at 57.62% 33.75%, #000 50%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+/* % of the image itself: ±0.185% of its width ≈ ±1.6 source px sideways,
+   ±0.04% of its height ≈ ±0.6 px up and down — a natural, small range */
+.portrait__eyes > .portrait__img {
+  transform: translate3d(calc(var(--gx, 0) * .185%), calc(var(--gy, 0) * .04%), 0);
   will-change: transform;
 }
 
@@ -519,7 +538,7 @@ a { color: inherit; }
    flow gently for ≈1.2 s (js/main.js → initRipples → flow), then the
    content floats up over them one piece after another (≈2.9 s more).
    `translate` (not `transform`) is used, so it adds to the elements' own
-   transforms (portrait head, hover arrows) instead of replacing them. */
+   transforms (portrait eyes, hover arrows) instead of replacing them. */
 .intro-on .site-header__logo,
 .intro-on .site-header__cta,
 .intro-on .nav-list > li,
@@ -779,7 +798,7 @@ a { color: inherit; }
   .nav-link { height: 88px; font-size: 54px; line-height: 64px; letter-spacing: -2px; }
   .portrait { flex: none; width: 100%; height: auto; padding: 0; }
   .portrait__card { width: 100%; height: auto; aspect-ratio: 463 / 666; }
-  .portrait__head { -webkit-mask-position: 56% 26.3%; mask-position: 56% 26.3%; -webkit-mask-size: 29.4% 23.4%; mask-size: 29.4% 23.4%; transform-origin: 54.2% 42.3%; }
+  .portrait__head { -webkit-mask-position: 56% 26.3%; mask-position: 56% 26.3%; -webkit-mask-size: 29.4% 23.4%; mask-size: 29.4% 23.4%; }
   .venice-ext { display: none; }
 
   .contact { min-height: 100vh; padding: 24px 20px; gap: 48px; }

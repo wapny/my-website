@@ -77,55 +77,56 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — the head gently follows the cursor
+     2a. Portrait — only the eyes follow the cursor
+        The head, hair, body and background never move. The irises (a
+        masked copy of the face, see .portrait__eyes) shift by about a
+        pixel towards the cursor, eased, and drift back to a neutral gaze
+        when the cursor leaves the page. Touch devices: no movement.
      ------------------------------------------------------------------ */
-  function initHead() {
-    var head = document.getElementById('portraitHead');
-    if (!head) return;
+  function initEyes() {
+    var eyes = document.getElementById('portraitEyes');
+    if (!eyes) return;
+    var card = eyes.parentNode;
 
-    var MAX_X = 4.5, MAX_Y = 2.5, MAX_R = 3.2; // design px / degrees
-    var cur = { x: 0, y: 0, r: 0 };
-    var tgt = { x: 0, y: 0, r: 0 };
+    var cur = { x: 0, y: 0 };
+    var tgt = { x: 0, y: 0 };
     var raf = 0;
     var active = false;
 
     function apply() {
-      head.style.setProperty('--hx', cur.x.toFixed(3));
-      head.style.setProperty('--hy', cur.y.toFixed(3));
-      head.style.setProperty('--hr', cur.r.toFixed(3));
+      eyes.style.setProperty('--gx', cur.x.toFixed(4));
+      eyes.style.setProperty('--gy', cur.y.toFixed(4));
     }
-
     function tick() {
-      var k = 0.075;
+      var k = 0.09;                      // calm easing, no jumps
       cur.x += (tgt.x - cur.x) * k;
       cur.y += (tgt.y - cur.y) * k;
-      cur.r += (tgt.r - cur.r) * k;
-      apply();
-      if (Math.abs(tgt.x - cur.x) + Math.abs(tgt.y - cur.y) + Math.abs(tgt.r - cur.r) > 0.002) {
+      if (Math.abs(tgt.x - cur.x) + Math.abs(tgt.y - cur.y) > 0.001) {
         raf = requestAnimationFrame(tick);
       } else {
+        cur.x = tgt.x; cur.y = tgt.y;
         raf = 0;
       }
+      apply();
     }
     function kick() { if (!raf) raf = requestAnimationFrame(tick); }
 
     function onMove(e) {
       if (e.pointerType && e.pointerType !== 'mouse') return;
-      var card = head.getBoundingClientRect();
-      // head centre ≈ centre of the face mask (183+68, 134+78 in a 463×666 card)
-      var cx = card.left + card.width * (251 / 463);
-      var cy = card.top + card.height * (212 / 666);
-      // normalise against the viewport; ease towards the edges
-      var nx = clamp((e.clientX - cx) / (window.innerWidth * 0.55), -1, 1);
-      var ny = clamp((e.clientY - cy) / (window.innerHeight * 0.6), -1, 1);
-      nx = Math.sin(nx * Math.PI / 2);
-      ny = Math.sin(ny * Math.PI / 2);
-      tgt.x = nx * MAX_X;
-      tgt.y = ny * MAX_Y;
-      tgt.r = nx * MAX_R;
+      var r = card.getBoundingClientRect();
+      // between the two eyes (≈ 53.9 %, 33.3 % of the card)
+      var dx = e.clientX - (r.left + r.width * 0.539);
+      var dy = e.clientY - (r.top + r.height * 0.333);
+      // a gaze direction: grows quickly near the face, then saturates
+      // softly — never more than the small range set in CSS
+      var d = Math.max(r.width * 0.9, 160);
+      var len = Math.sqrt(dx * dx + dy * dy + d * d);
+      tgt.x = clamp(dx / len * 1.25, -1, 1);
+      tgt.y = clamp(dy / len * 1.25, -1, 1);
       kick();
     }
-    function neutral() { tgt.x = tgt.y = tgt.r = 0; kick(); }
+    function neutral() { tgt.x = tgt.y = 0; kick(); }
+    function onOut(e) { if (!e.relatedTarget) neutral(); }   // left the page
 
     function update() {
       var want = finePointer.matches && !reducedMotion.matches;
@@ -133,13 +134,15 @@
       active = want;
       if (want) {
         window.addEventListener('pointermove', onMove, { passive: true });
-        document.addEventListener('pointerleave', neutral);
+        document.addEventListener('mouseout', onOut);
         window.addEventListener('blur', neutral);
       } else {
         window.removeEventListener('pointermove', onMove);
-        document.removeEventListener('pointerleave', neutral);
+        document.removeEventListener('mouseout', onOut);
         window.removeEventListener('blur', neutral);
-        neutral();
+        cancelAnimationFrame(raf); raf = 0;
+        cur.x = cur.y = tgt.x = tgt.y = 0;
+        apply();
       }
     }
     update();
@@ -453,7 +456,7 @@
   }
 
   initIntro();
-  initHead();
+  initEyes();
   initRipples();
   initLayers();
   initForm();

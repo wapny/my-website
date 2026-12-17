@@ -85,8 +85,12 @@
           <figure class="portrait">
             <div class="portrait__card">
               <img class="portrait__img" src="assets/portrait-venice.png" alt="Portrait of the designer in front of the Doge's Palace, Venice" width="864" height="1536">
-              <!-- Head layer (Figma 38:4): masked face retouch, follows the cursor -->
-              <div class="portrait__head" id="portraitHead" aria-hidden="true">
+              <!-- Head layer (Figma 38:4): masked face retouch, static -->
+              <div class="portrait__head" aria-hidden="true">
+                <img class="portrait__img" src="assets/face-retouch.png" alt="" width="864" height="1536">
+              </div>
+              <!-- Eyes: only the irises, masked to the eye openings, follow the cursor -->
+              <div class="portrait__eyes" id="portraitEyes" aria-hidden="true">
                 <img class="portrait__img" src="assets/face-retouch.png" alt="" width="864" height="1536">
               </div>
             </div>
