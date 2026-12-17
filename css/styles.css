@@ -473,24 +473,12 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* Shatter (js/main.js → initShatter): under the cursor, a ≈172 px circle of
-   the portrait breaks into small square fragments with thin gaps, through
-   which the hero background behind shows. It is only a mask — the photo is
-   never moved or redrawn: one tile pattern (drawn once on a canvas) is
-   placed at the cursor, and a radial gradient keeps the rest of the photo
-   whole. The same mask, in each element's own coordinates, is set on both
-   parts of the portrait — the card and the attached Venice piece on its
-   left (inside its own masks) — so they break up as one picture.
-   Off on touch devices and with reduced motion. */
-.is-shatter {
-  -webkit-mask-image: var(--sh-tiles), radial-gradient(circle at var(--sx) var(--sy), rgba(0, 0, 0, 0) var(--sr), #000 calc(var(--sr) + .5px));
-          mask-image: var(--sh-tiles), radial-gradient(circle at var(--sx) var(--sy), rgba(0, 0, 0, 0) var(--sr), #000 calc(var(--sr) + .5px));
-  -webkit-mask-size: var(--sd) var(--sd), 100% 100%;
-          mask-size: var(--sd) var(--sd), 100% 100%;
-  -webkit-mask-position: var(--stx) var(--sty), 0 0;
-          mask-position: var(--stx) var(--sty), 0 0;
-  -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
+/* Paint smear over the portrait (js/main.js → initSmear): a WebGL canvas,
+   transparent wherever nothing is smeared, hidden while at rest */
+.portrait-smear {
+  position: absolute;
+  pointer-events: none;
+  visibility: hidden;
 }
 
 /* --- Venice architectural continuation (Figma 27:4) --- */

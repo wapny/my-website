@@ -77,65 +77,262 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — breaks into small squares under the cursor
-        The portrait never moves. Over it, a ≈172 px circle around the
-        cursor falls apart into small square fragments with thin gaps
-        (more in the middle, closing up towards the rim), through which
-        the hero background shows. It is a mask (see .is-shatter): the
-        circle follows the cursor directly, and wherever it has left the
-        photo is whole again at once — no trail. Touch devices: none.
+     2a. Portrait — smearing wet paint under the cursor
+        The portrait never moves. While the cursor moves over it, the paint
+        in a ≈172 px circle is dragged along with it, stretched and mixed
+        in the direction of the stroke, like a finger on a wet painting;
+        then it settles back by itself in ≈1.8 s. Nothing is added while
+        the mouse rests, and nothing stays.
+
+        How: one WebGL canvas over the whole composite portrait (the card,
+        its masked face layer and the attached Venice piece on the left,
+        redrawn once into a texture exactly as the page shows them). A
+        coarse grid of offsets (8 px cells) is "smudged" by each mouse step
+        on the CPU and fades out exponentially; the shader draws the
+        picture through those offsets, with a few taps along each one to
+        mix the colours like paint. Where the offsets are zero the canvas
+        is transparent and the page itself shows. Touch devices: none.
      ------------------------------------------------------------------ */
-  function initShatter() {
+  function initSmear() {
     var card = document.querySelector('.portrait__card');
+    var head = card && card.querySelector('.portrait__head');
     var ext = document.querySelector('.venice-ext__raccord');
+    var host = card && card.closest('.hero__inner');
     var hero = card && card.closest('.hero');
-    if (!card || !hero) return;
-    var parts = ext ? [card, ext] : [card];
+    if (!card || !host || !hero) return;
 
-    var D = 172;                         // circle diameter, px
-    var CELL = 8;                        // one fragment + its gap, px
-    var GAP = 2.2;                       // widest gap, in the middle, px
-    var tiles = '';
-    var x = 0, y = 0, raf = 0, on = false, active = false;
+    var R = 86;                          // brush radius, px (≈172 px circle)
+    var G = 8;                           // offset grid cell, px
+    var PAD = 64;                        // room around the portrait, px
+    var M = 44;                          // longest stretch, px
+    var STRENGTH = 0.8;                  // how much of a stroke drags the paint
+    var TAU = 0.4;                       // settling time constant, s (≈1.8 s to rest)
+    var BG = [248 / 255, 250 / 255, 253 / 255];   // --c-hero-bg
 
-    // The tile pattern, drawn once: opaque outside the circle; inside it,
-    // a grid of squares that shrink (and now and then drop out) towards
-    // the centre, each nudged a little — a picture coming apart.
-    function makeTiles() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var c = document.createElement('canvas');
-      c.width = c.height = Math.round(D * dpr);
-      var g = c.getContext('2d');
-      if (!g) return '';
-      g.scale(dpr, dpr);
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, D, D);
-      var R = D / 2, n = Math.ceil(D / CELL), off = (D - n * CELL) / 2;
-      var seed = 20261217;
-      function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-      for (var j = 0; j < n; j++) {
-        for (var i = 0; i < n; i++) {
-          var x0 = off + i * CELL, y0 = off + j * CELL;
-          var dx = x0 + CELL / 2 - R, dy = y0 + CELL / 2 - R;
-          var r = Math.sqrt(dx * dx + dy * dy);
-          var r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
-          if (r >= R) continue;
-          // 0 at the rim → 1 from 65 % of the radius inwards
-          var t = clamp((1 - r / R) / 0.35, 0, 1);
-          var f = t * t * (3 - 2 * t);
-          g.clearRect(x0, y0, CELL, CELL);
-          if (r1 < 0.06 * f * f) continue;   // now and then a missing fragment
-          var s = CELL - GAP * f * (0.7 + 0.6 * r2);
-          var jx = (r3 - 0.5) * GAP * f * 0.7;
-          var jy = (r4 - 0.5) * GAP * f * 0.7;
-          g.fillRect(x0 + (CELL - s) / 2 + jx, y0 + (CELL - s) / 2 + jy, s, s);
-        }
-      }
-      try { return 'url("' + c.toDataURL('image/png') + '")'; } catch (e) { return ''; }
+    var canvas = null, gl = null, prog = null, texImg = null, texField = null;
+    var box = null, nx = 0, ny = 0, off = null, tmp = null, bytes = null;
+    var lastX = 0, lastY = 0, hasLast = false, raf = 0, lastT = 0;
+    var visible = false, active = false, ready = false, failed = false;
+
+    function k() { var r = host.getBoundingClientRect(); return { r: r, s: r.width / (host.offsetWidth || r.width || 1) }; }
+    function localRect(el, h) {
+      var r = el.getBoundingClientRect();
+      return { x: (r.left - h.r.left) / h.s, y: (r.top - h.r.top) / h.s, w: r.width / h.s, h: r.height / h.s };
     }
 
-    // Is the cursor over the photo: the card, or the visible (right) part
-    // of the attached Venice piece?
+    // --- the composite portrait, drawn as the page shows it ------------
+    function drawComposite(dpr) {
+      var h = k();
+      var c = localRect(card, h);
+      var e = ext && ext.offsetWidth ? localRect(ext, h) : null;
+      var x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
+      if (e) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w); y1 = Math.max(y1, e.y + e.h); }
+      x0 -= PAD; y0 -= PAD;
+      nx = Math.ceil((x1 + PAD - x0) / G); ny = Math.ceil((y1 + PAD - y0) / G);
+      box = { x: x0, y: y0, w: nx * G, h: ny * G };
+
+      var cv = document.createElement('canvas');
+      cv.width = Math.round(box.w * dpr); cv.height = Math.round(box.h * dpr);
+      var g = cv.getContext('2d');
+      g.scale(dpr, dpr);
+      g.translate(-box.x, -box.y);
+      var imgs = card.querySelectorAll('img');
+      // card: the photo, then the face retouch inside its soft ellipse
+      g.save();
+      g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
+      g.drawImage(imgs[0], c.x - 0.3645 * c.w, c.y - 0.5296 * c.h, 1.4677 * c.w, 1.8136 * c.h);
+      if (head && imgs[1]) {
+        var f = layer(c.w, c.h, dpr, function (lg) {
+          lg.drawImage(imgs[1], -0.3645 * c.w, -0.5296 * c.h, 1.4677 * c.w, 1.8136 * c.h);
+          // face-mask.svg: radial, opaque to 58 %, clear at the rim
+          var mw = 0.2937 * c.w, mh = 0.2342 * c.h;
+          lg.globalCompositeOperation = 'destination-in';
+          lg.translate(0.3953 * c.w + mw / 2, 0.2012 * c.h + mh / 2);
+          lg.scale(mw / 2, mh / 2);
+          var grad = lg.createRadialGradient(0, 0, 0, 0, 0, 1);
+          grad.addColorStop(0, '#fff'); grad.addColorStop(0.58, '#fff'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+          lg.fillStyle = grad;
+          lg.fillRect(-1, -1, 2, 2);
+        });
+        g.drawImage(f, c.x, c.y, c.w, c.h);
+      }
+      g.restore();
+      // the attached Venice piece: its photo under the columns mask
+      var stones = ext && ext.querySelector('img');
+      var maskImg = ext && ext._smearMask;
+      if (e && stones && maskImg && maskImg.complete && maskImg.naturalWidth) {
+        var s = layer(e.w, e.h, dpr, function (lg) {
+          lg.drawImage(stones, -0.011 * e.w, -0.8118 * e.h, 2.9353 * e.w, 2.7801 * e.h);
+          lg.globalCompositeOperation = 'destination-in';
+          lg.drawImage(maskImg, 0, 0, e.w, e.h);
+        });
+        g.drawImage(s, e.x, e.y, e.w, e.h);
+      }
+      return cv;
+    }
+    function layer(w, h, dpr, paint) {
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
+      var lg = cv.getContext('2d');
+      lg.scale(dpr, dpr);
+      paint(lg);
+      return cv;
+    }
+
+    // --- WebGL -----------------------------------------------------------
+    var VS = 'attribute vec2 p; varying vec2 v;' +
+      'void main(){ v = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }';
+    var FS = 'precision mediump float; varying vec2 v;' +
+      'uniform sampler2D img, field; uniform vec2 size; uniform float m; uniform vec3 bg;' +
+      'vec4 tap(vec2 u){ vec4 c = texture2D(img, u); return vec4(c.rgb * c.a, c.a); }' +
+      'void main(){' +
+      '  vec4 f = texture2D(field, v);' +
+      '  float w = f.b;' +
+      '  if (w < .004) { gl_FragColor = vec4(0.); return; }' +
+      '  vec2 o = (f.rg * 2. - 1.) * m / size;' +
+      // several taps along the stroke: the colours are pulled out and mixed
+      '  vec4 c = tap(v - o) * .34 + tap(v - o * .8) * .24 + tap(v - o * .6) * .18 + tap(v - o * .4) * .14 + tap(v - o * .2) * .10;' +
+      '  float a0 = texture2D(img, v).a;' +
+      '  vec3 rgb = c.rgb + bg * (1. - c.a);' +
+      '  float a = w * max(a0, c.a);' +
+      '  gl_FragColor = vec4(rgb * a, a);' +
+      '}';
+
+    function setup() {
+      if (ready || failed) return ready;
+      canvas = document.createElement('canvas');
+      canvas.className = 'portrait-smear';
+      canvas.setAttribute('aria-hidden', 'true');
+      gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }) ||
+           canvas.getContext('experimental-webgl');
+      if (!gl) { failed = true; return false; }
+      function sh(type, src) {
+        var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+        return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+      }
+      var vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
+      if (!vs || !fs) { failed = true; return false; }
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { failed = true; return false; }
+      gl.useProgram(prog);
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(prog, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      texImg = mkTex(0); texField = mkTex(1);
+      gl.uniform1i(gl.getUniformLocation(prog, 'img'), 0);
+      gl.uniform1i(gl.getUniformLocation(prog, 'field'), 1);
+      gl.uniform1f(gl.getUniformLocation(prog, 'm'), M);
+      gl.uniform3f(gl.getUniformLocation(prog, 'bg'), BG[0], BG[1], BG[2]);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      host.appendChild(canvas);
+      ready = true;
+      return true;
+    }
+    function mkTex(unit) {
+      var t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    }
+
+    // (re)build the picture and the grid — when a stroke starts from rest
+    function build() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      var src = drawComposite(dpr);
+      canvas.style.left = box.x + 'px';
+      canvas.style.top = box.y + 'px';
+      canvas.style.width = box.w + 'px';
+      canvas.style.height = box.h + 'px';
+      canvas.width = src.width; canvas.height = src.height;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texImg);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.uniform2f(gl.getUniformLocation(prog, 'size'), box.w, box.h);
+      off = new Float32Array(nx * ny * 2);
+      tmp = new Float32Array(nx * ny * 2);
+      bytes = new Uint8Array(nx * ny * 4);
+    }
+
+    // bilinear read of the offset grid at (x, y) px
+    function sample(a, x, y, out) {
+      var gx = clamp(x / G - 0.5, 0, nx - 1), gy = clamp(y / G - 0.5, 0, ny - 1);
+      var i0 = Math.floor(gx), j0 = Math.floor(gy);
+      var i1 = Math.min(i0 + 1, nx - 1), j1 = Math.min(j0 + 1, ny - 1);
+      var fx = gx - i0, fy = gy - j0;
+      for (var c = 0; c < 2; c++) {
+        var a00 = a[(j0 * nx + i0) * 2 + c], a10 = a[(j0 * nx + i1) * 2 + c];
+        var a01 = a[(j1 * nx + i0) * 2 + c], a11 = a[(j1 * nx + i1) * 2 + c];
+        out[c] = (a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy;
+      }
+    }
+    var smp = [0, 0];
+
+    // one smudge step: the brush at (cx, cy) moves by (dx, dy). The paint
+    // under it is carried along: offset(x) ← offset(x − d·w) + d·w.
+    function smudge(cx, cy, dx, dy) {
+      // copy only the rows under the brush (and one either side) as the source
+      var i0 = Math.max(0, Math.floor((cx - R) / G)), i1 = Math.min(nx - 1, Math.ceil((cx + R) / G));
+      var j0 = Math.max(0, Math.floor((cy - R) / G)), j1 = Math.min(ny - 1, Math.ceil((cy + R) / G));
+      var a = Math.max(0, j0 - 1) * nx * 2, b = Math.min(ny, j1 + 2) * nx * 2;
+      tmp.set(off.subarray(a, b), a);
+      for (var j = j0; j <= j1; j++) {
+        for (var i = i0; i <= i1; i++) {
+          var x = (i + 0.5) * G, y = (j + 0.5) * G;
+          var q = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (R * R);
+          if (q >= 1) continue;
+          var w = (1 - q) * (1 - q) * STRENGTH;
+          var mx = dx * w, my = dy * w;
+          sample(tmp, x - mx, y - my, smp);
+          var ox = smp[0] + mx, oy = smp[1] + my;
+          var len = Math.sqrt(ox * ox + oy * oy);
+          if (len > M) { ox *= M / len; oy *= M / len; }
+          var n = (j * nx + i) * 2;
+          off[n] = ox; off[n + 1] = oy;
+        }
+      }
+    }
+
+    function frame(now) {
+      raf = 0;
+      var dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.016;
+      lastT = now;
+      var decay = Math.exp(-dt / TAU), max = 0;
+      for (var n = 0, p = 0; n < off.length; n += 2, p += 4) {
+        var ox = off[n] * decay, oy = off[n + 1] * decay;
+        off[n] = ox; off[n + 1] = oy;
+        var len = Math.sqrt(ox * ox + oy * oy);
+        if (len > max) max = len;
+        bytes[p] = clamp(Math.round((0.5 + ox / (2 * M)) * 255), 0, 255);
+        bytes[p + 1] = clamp(Math.round((0.5 + oy / (2 * M)) * 255), 0, 255);
+        bytes[p + 2] = clamp(Math.round(len / 5 * 255), 0, 255);   // visible from ≈0 to 5 px of stretch
+        bytes[p + 3] = 255;
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texField);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, nx, ny, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (max > 0.25) {
+        raf = requestAnimationFrame(frame);
+      } else {                           // settled: back to the page itself
+        off.fill(0);
+        canvas.style.visibility = 'hidden';
+        visible = false;
+        lastT = 0;
+      }
+    }
+
     function over(cx, cy) {
       var r = card.getBoundingClientRect();
       if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return true;
@@ -144,72 +341,43 @@
       return e.width > 0 && cx >= e.left + e.width * 0.45 && cx <= e.right && cy >= e.top && cy <= e.bottom;
     }
 
-    function place() {
-      raf = 0;
-      if (!on) return;
-      for (var i = 0; i < parts.length; i++) {
-        var el = parts[i];
-        var r = el.getBoundingClientRect();
-        var w = el.offsetWidth;
-        if (!w) continue;
-        var k = r.width / w;             // the hero shrinks a little while covered
-        var lx = (x - r.left) / k, ly = (y - r.top) / k;
-        var s = el.style;
-        s.setProperty('--sx', lx.toFixed(1) + 'px');
-        s.setProperty('--sy', ly.toFixed(1) + 'px');
-        s.setProperty('--stx', (lx - D / 2).toFixed(1) + 'px');
-        s.setProperty('--sty', (ly - D / 2).toFixed(1) + 'px');
-      }
-    }
-    function show() {
-      if (on) return;
-      on = true;
-      parts.forEach(function (el) {
-        el.style.setProperty('--sh-tiles', tiles);
-        el.style.setProperty('--sd', D + 'px');
-        el.style.setProperty('--sr', (D / 2 - 1) + 'px');
-      });
-      place();
-      parts.forEach(function (el) { el.classList.add('is-shatter'); });
-    }
-    function hide() {
-      if (!on) return;
-      on = false;
-      parts.forEach(function (el) { el.classList.remove('is-shatter'); });
-    }
-
     function onMove(e) {
       if (e.pointerType && e.pointerType !== 'mouse') return;
-      x = e.clientX; y = e.clientY;
-      if (!over(x, y)) { hide(); return; }
-      if (!on) { show(); return; }
-      if (!raf) raf = requestAnimationFrame(place);
+      if (root.classList.contains('intro-on')) return;
+      if (!over(e.clientX, e.clientY)) { hasLast = false; return; }
+      if (!setup()) return;
+      if (!visible) { build(); canvas.style.visibility = 'visible'; visible = true; }
+      var h = k();
+      var x = (e.clientX - h.r.left) / h.s - box.x, y = (e.clientY - h.r.top) / h.s - box.y;
+      if (hasLast) {
+        var dx = x - lastX, dy = y - lastY;
+        var steps = Math.min(12, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 6));
+        for (var s = 1; s <= steps; s++) {
+          smudge(lastX + dx * (s - 1) / steps, lastY + dy * (s - 1) / steps, dx / steps, dy / steps);
+        }
+      }
+      lastX = x; lastY = y; hasLast = true;
+      if (!raf) raf = requestAnimationFrame(frame);
     }
-
-    // the page scrolls under a still cursor: keep the circle under it
-    function onScroll() {
-      if (!on) return;
-      if (!over(x, y)) { hide(); return; }
-      if (!raf) raf = requestAnimationFrame(place);
-    }
+    function onLeave() { hasLast = false; }
 
     function update() {
       var want = finePointer.matches && !reducedMotion.matches;
       if (want === active) return;
       active = want;
       if (want) {
-        if (!tiles) tiles = makeTiles();
-        if (!tiles) { active = false; return; }
+        if (ext && !ext._smearMask) {      // the columns mask, as an image for the canvas
+          var mi = new Image();
+          mi.src = 'assets/stones-columns-mask.png';
+          ext._smearMask = mi;
+        }
         hero.addEventListener('pointermove', onMove, { passive: true });
-        hero.addEventListener('pointerleave', hide);
-        window.addEventListener('blur', hide);
-        window.addEventListener('scroll', onScroll, { passive: true });
+        hero.addEventListener('pointerleave', onLeave);
       } else {
         hero.removeEventListener('pointermove', onMove);
-        hero.removeEventListener('pointerleave', hide);
-        window.removeEventListener('blur', hide);
-        window.removeEventListener('scroll', onScroll);
-        hide();
+        hero.removeEventListener('pointerleave', onLeave);
+        hasLast = false;
+        if (off) off.fill(0);
       }
     }
     update();
@@ -523,7 +691,7 @@
   }
 
   initIntro();
-  initShatter();
+  initSmear();
   initRipples();
   initLayers();
   initForm();
