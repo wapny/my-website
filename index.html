@@ -155,21 +155,9 @@
           <p class="contact__copyright">© 2026</p>
         </div>
       </footer>
-      <!-- the shoreline: the leading edge of the layer, with a little foam
-           (js/main.js → initLayers). It washes up over the hero as you scroll
-           down and is a plain straight edge once the layer is in place. -->
-      <svg class="contact__shore" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id="shoreFoam" x="-2%" y="-60%" width="104%" height="220%">
-            <feGaussianBlur stdDeviation="0.9"/>
-          </filter>
-        </defs>
-        <path class="contact__shore-water" d=""/>
-        <g class="contact__shore-foam" filter="url(#shoreFoam)">
-          <path class="contact__shore-foam-edge" d=""/>
-          <path class="contact__shore-foam-lace" d=""/>
-        </g>
-      </svg>
+      <!-- the water's edge (js/main.js → initLayers): dark water with white
+           foam that runs up over the hero and back, following the scroll -->
+      <canvas class="contact__shore" aria-hidden="true"></canvas>
     </section>
   </main>
 

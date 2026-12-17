@@ -629,39 +629,19 @@ a { color: inherit; }
   pointer-events: none;
 }
 
-/* the shoreline: a band of the same black just above the layer's top, with
-   a little soft foam on its edge. Its shape follows the scroll (js/main.js →
-   initLayers): the water washes up over the hero as you scroll down; by the
-   time the layer is in place the edge is straight and the foam gone. Hidden
-   whenever it is flat; no motion of its own. 1px overlap: no seam. */
+/* the water's edge: a canvas over the seam between the hero and this layer
+   (js/main.js → initLayers sets its size and draws it). Dark water with
+   soft white foam and light glints runs up over the hero as you scroll down
+   and draws back as you scroll up — its every state is a function of the
+   scroll position, so it stops wherever the scroll stops. Hidden when the
+   layer is out of view or fully in place. */
 .contact__shore {
   position: absolute;
   left: 0;
-  bottom: calc(100% - 1px);
   display: block;
   width: 100%;
-  height: clamp(36px, 6.5vw, 100px);
-  overflow: visible;
   pointer-events: none;
   visibility: hidden;
-}
-.contact__shore-water { fill: var(--c-dark); }
-.contact__shore-foam path {
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-/* the foam line right on the edge: broken, a little uneven */
-.contact__shore-foam-edge {
-  stroke-width: 2.6px;
-  stroke-dasharray: 70 9 26 6 110 14 18 5 46 11;
-}
-/* a lace of thinner foam just behind it, on the dark water */
-.contact__shore-foam-lace {
-  stroke-width: 1.2px;
-  stroke-dasharray: 5 9 16 6 3 12 28 8 9 14;
 }
 @media (prefers-reduced-motion: reduce) {
   .contact__shore { display: none; }
