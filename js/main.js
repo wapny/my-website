@@ -77,68 +77,120 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — a small drop of water under the cursor
-        The portrait itself never moves. Over the photo, a ≈124 px circle
-        refracts it like water on glass (see .portrait__lens). The drop
-        follows the cursor directly — no trail — and its ripple grows a
-        little while the cursor moves, settling when it rests. It vanishes
-        as soon as the cursor leaves the photo. Touch devices: no effect.
+     2a. Portrait — breaks into small squares under the cursor
+        The portrait never moves. Over it, a ≈172 px circle around the
+        cursor falls apart into small square fragments with thin gaps
+        (more in the middle, closing up towards the rim), through which
+        the hero background shows. It is a mask (see .is-shatter): the
+        circle follows the cursor directly, and wherever it has left the
+        photo is whole again at once — no trail. Touch devices: none.
      ------------------------------------------------------------------ */
-  function initLens() {
-    var lens = document.getElementById('portraitLens');
-    var map = document.getElementById('portraitWaterMap');
-    if (!lens) return;
-    var card = lens.parentNode;
-    var scene = lens.firstElementChild;
+  function initShatter() {
+    var card = document.querySelector('.portrait__card');
+    var ext = document.querySelector('.venice-ext__raccord');
+    var hero = card && card.closest('.hero');
+    if (!card || !hero) return;
+    var parts = ext ? [card, ext] : [card];
 
-    var D = 124;                         // matches --d in CSS
-    var BASE = 7, BOOST = 11;            // refraction at rest / extra while moving
-    var px = 0, py = 0, lastX = 0, lastY = 0, lastT = 0;
-    var energy = 0, scale = -1, cw = 0;
-    var raf = 0, inside = false, active = false;
+    var D = 172;                         // circle diameter, px
+    var CELL = 8;                        // one fragment + its gap, px
+    var GAP = 2.2;                       // widest gap, in the middle, px
+    var tiles = '';
+    var x = 0, y = 0, raf = 0, on = false, active = false;
 
-    function frame(now) {
+    // The tile pattern, drawn once: opaque outside the circle; inside it,
+    // a grid of squares that shrink (and now and then drop out) towards
+    // the centre, each nudged a little — a picture coming apart.
+    function makeTiles() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var c = document.createElement('canvas');
+      c.width = c.height = Math.round(D * dpr);
+      var g = c.getContext('2d');
+      if (!g) return '';
+      g.scale(dpr, dpr);
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, D, D);
+      var R = D / 2, n = Math.ceil(D / CELL), off = (D - n * CELL) / 2;
+      var seed = 20261217;
+      function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+      for (var j = 0; j < n; j++) {
+        for (var i = 0; i < n; i++) {
+          var x0 = off + i * CELL, y0 = off + j * CELL;
+          var dx = x0 + CELL / 2 - R, dy = y0 + CELL / 2 - R;
+          var r = Math.sqrt(dx * dx + dy * dy);
+          var r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
+          if (r >= R) continue;
+          // 0 at the rim → 1 from 65 % of the radius inwards
+          var t = clamp((1 - r / R) / 0.35, 0, 1);
+          var f = t * t * (3 - 2 * t);
+          g.clearRect(x0, y0, CELL, CELL);
+          if (r1 < 0.06 * f * f) continue;   // now and then a missing fragment
+          var s = CELL - GAP * f * (0.7 + 0.6 * r2);
+          var jx = (r3 - 0.5) * GAP * f * 0.7;
+          var jy = (r4 - 0.5) * GAP * f * 0.7;
+          g.fillRect(x0 + (CELL - s) / 2 + jx, y0 + (CELL - s) / 2 + jy, s, s);
+        }
+      }
+      try { return 'url("' + c.toDataURL('image/png') + '")'; } catch (e) { return ''; }
+    }
+
+    // Is the cursor over the photo: the card, or the visible (right) part
+    // of the attached Venice piece?
+    function over(cx, cy) {
+      var r = card.getBoundingClientRect();
+      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return true;
+      if (!ext) return false;
+      var e = ext.getBoundingClientRect();
+      return e.width > 0 && cx >= e.left + e.width * 0.45 && cx <= e.right && cy >= e.top && cy <= e.bottom;
+    }
+
+    function place() {
       raf = 0;
-      // where the drop is: straight under the cursor
-      lens.style.setProperty('--lx', (px - D / 2).toFixed(1) + 'px');
-      lens.style.setProperty('--ly', (py - D / 2).toFixed(1) + 'px');
-      scene.style.setProperty('--cx', px.toFixed(1) + 'px');
-      scene.style.setProperty('--cy', py.toFixed(1) + 'px');
-      // how fast it moves → how much the water stirs (eased both ways)
-      var dt = lastT ? Math.max(now - lastT, 1) : 16;
-      var speed = Math.sqrt((px - lastX) * (px - lastX) + (py - lastY) * (py - lastY)) / dt;
-      lastX = px; lastY = py; lastT = now;
-      energy += (clamp(speed / 1.2, 0, 1) - energy) * 0.12;
-      var s = Math.round((BASE + BOOST * energy) * 2) / 2;
-      if (map && s !== scale) { scale = s; map.setAttribute('scale', s); }
-      if (inside && energy > 0.01) raf = requestAnimationFrame(frame);
+      if (!on) return;
+      for (var i = 0; i < parts.length; i++) {
+        var el = parts[i];
+        var r = el.getBoundingClientRect();
+        var w = el.offsetWidth;
+        if (!w) continue;
+        var k = r.width / w;             // the hero shrinks a little while covered
+        var lx = (x - r.left) / k, ly = (y - r.top) / k;
+        var s = el.style;
+        s.setProperty('--sx', lx.toFixed(1) + 'px');
+        s.setProperty('--sy', ly.toFixed(1) + 'px');
+        s.setProperty('--stx', (lx - D / 2).toFixed(1) + 'px');
+        s.setProperty('--sty', (ly - D / 2).toFixed(1) + 'px');
+      }
     }
-    function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+    function show() {
+      if (on) return;
+      on = true;
+      parts.forEach(function (el) {
+        el.style.setProperty('--sh-tiles', tiles);
+        el.style.setProperty('--sd', D + 'px');
+        el.style.setProperty('--sr', (D / 2 - 1) + 'px');
+      });
+      place();
+      parts.forEach(function (el) { el.classList.add('is-shatter'); });
+    }
+    function hide() {
+      if (!on) return;
+      on = false;
+      parts.forEach(function (el) { el.classList.remove('is-shatter'); });
+    }
 
-    function onEnter(e) {
-      if (e.pointerType && e.pointerType !== 'mouse') return;
-      var cs = getComputedStyle(card);
-      cw = parseFloat(cs.width) || card.offsetWidth;
-      scene.style.setProperty('--cw', cw + 'px');
-      scene.style.setProperty('--ch', (parseFloat(cs.height) || card.offsetHeight) + 'px');
-      inside = true;
-      onMove(e);
-      lastX = px; lastY = py; lastT = 0;
-      lens.classList.add('is-on');
-    }
     function onMove(e) {
       if (e.pointerType && e.pointerType !== 'mouse') return;
-      if (!inside) { onEnter(e); return; }   // the cursor was already over the photo
-      var r = card.getBoundingClientRect();
-      var k = r.width / (cw || r.width || 1);   // the hero shrinks a little while covered
-      px = (e.clientX - r.left) / k;
-      py = (e.clientY - r.top) / k;
-      kick();
+      x = e.clientX; y = e.clientY;
+      if (!over(x, y)) { hide(); return; }
+      if (!on) { show(); return; }
+      if (!raf) raf = requestAnimationFrame(place);
     }
-    function onLeave() {
-      inside = false;
-      energy = 0;
-      lens.classList.remove('is-on');
+
+    // the page scrolls under a still cursor: keep the circle under it
+    function onScroll() {
+      if (!on) return;
+      if (!over(x, y)) { hide(); return; }
+      if (!raf) raf = requestAnimationFrame(place);
     }
 
     function update() {
@@ -146,16 +198,18 @@
       if (want === active) return;
       active = want;
       if (want) {
-        card.addEventListener('pointerenter', onEnter);
-        card.addEventListener('pointermove', onMove, { passive: true });
-        card.addEventListener('pointerleave', onLeave);
-        window.addEventListener('blur', onLeave);
+        if (!tiles) tiles = makeTiles();
+        if (!tiles) { active = false; return; }
+        hero.addEventListener('pointermove', onMove, { passive: true });
+        hero.addEventListener('pointerleave', hide);
+        window.addEventListener('blur', hide);
+        window.addEventListener('scroll', onScroll, { passive: true });
       } else {
-        card.removeEventListener('pointerenter', onEnter);
-        card.removeEventListener('pointermove', onMove);
-        card.removeEventListener('pointerleave', onLeave);
-        window.removeEventListener('blur', onLeave);
-        onLeave();
+        hero.removeEventListener('pointermove', onMove);
+        hero.removeEventListener('pointerleave', hide);
+        window.removeEventListener('blur', hide);
+        window.removeEventListener('scroll', onScroll);
+        hide();
       }
     }
     update();
@@ -469,7 +523,7 @@
   }
 
   initIntro();
-  initLens();
+  initShatter();
   initRipples();
   initLayers();
   initForm();

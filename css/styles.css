@@ -473,59 +473,24 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* Water lens (js/main.js → initLens): a small round drop of water under the
-   cursor. It is a copy of the photo (same layers, same size), shown only
-   inside a ≈124 px circle with a soft edge and refracted by a small static
-   SVG displacement filter — the filter covers only the circle, so it is
-   cheap. JS moves the circle with the cursor and the copy the opposite way,
-   so the copy stays aligned with the photo; it is enlarged a touch around
-   the cursor, like a drop. Nothing is left behind: outside the circle the
-   photo is untouched. Off on touch devices and with reduced motion. */
-.portrait__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.portrait__lens {
-  --d: 124px;
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--d);
-  height: var(--d);
-  overflow: hidden;
-  border-radius: 50%;
-  pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 140ms ease, visibility 0s linear 140ms;
-  filter: url(#portraitWater);
-  -webkit-mask-image: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, 0) 100%);
-          mask-image: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, 0) 100%);
-  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0);
-  will-change: transform, opacity;
-}
-.portrait__lens.is-on {
-  visibility: visible;
-  opacity: 1;
-  transition: opacity 140ms ease, visibility 0s;
-}
-/* the copy of the photo, the size of the card, moved back by the lens'
-   offset; --cx / --cy = the cursor in card px (the centre of the drop) */
-.portrait__lens-scene {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--cw, 0px);
-  height: var(--ch, 0px);
-  transform-origin: var(--cx, 0px) var(--cy, 0px);
-  transform: translate3d(calc(var(--lx, 0px) * -1), calc(var(--ly, 0px) * -1), 0) scale(1.06);
-}
-/* a faint sheen on the drop: light caught on the water's surface */
-.portrait__lens::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 34%),
-    radial-gradient(closest-side, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, .07) 86%, rgba(255, 255, 255, 0) 100%);
+/* Shatter (js/main.js → initShatter): under the cursor, a ≈172 px circle of
+   the portrait breaks into small square fragments with thin gaps, through
+   which the hero background behind shows. It is only a mask — the photo is
+   never moved or redrawn: one tile pattern (drawn once on a canvas) is
+   placed at the cursor, and a radial gradient keeps the rest of the photo
+   whole. The same mask, in each element's own coordinates, is set on both
+   parts of the portrait — the card and the attached Venice piece on its
+   left (inside its own masks) — so they break up as one picture.
+   Off on touch devices and with reduced motion. */
+.is-shatter {
+  -webkit-mask-image: var(--sh-tiles), radial-gradient(circle at var(--sx) var(--sy), rgba(0, 0, 0, 0) var(--sr), #000 calc(var(--sr) + .5px));
+          mask-image: var(--sh-tiles), radial-gradient(circle at var(--sx) var(--sy), rgba(0, 0, 0, 0) var(--sr), #000 calc(var(--sr) + .5px));
+  -webkit-mask-size: var(--sd) var(--sd), 100% 100%;
+          mask-size: var(--sd) var(--sd), 100% 100%;
+  -webkit-mask-position: var(--stx) var(--sty), 0 0;
+          mask-position: var(--stx) var(--sty), 0 0;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
 }
 
 /* --- Venice architectural continuation (Figma 27:4) --- */
