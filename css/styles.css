@@ -629,6 +629,27 @@ a { color: inherit; }
   pointer-events: none;
 }
 
+/* the wavy leading edge: a band of the same black just above the layer's
+   top. Its shape follows the scroll (js/main.js → initLayers) — a soft
+   wave rises as the layer comes in, travels along as you scroll and dies
+   down into a straight edge once the layer covers the screen. Hidden
+   whenever it is flat; no motion of its own. 1px overlap: no seam. */
+.contact__wave {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  display: block;
+  width: 100%;
+  height: clamp(44px, 9vw, 140px);
+  overflow: visible;
+  pointer-events: none;
+  visibility: hidden;
+}
+.contact__wave path { fill: var(--c-dark); }
+@media (prefers-reduced-motion: reduce) {
+  .contact__wave { display: none; }
+}
+
 .rule { height: 1px; width: 100%; background: var(--c-dark-rule); }
 
 /* masthead */

@@ -753,11 +753,66 @@
 
   /* ------------------------------------------------------------------
      3. Layered transition — Contact rises over the sticky hero
+        Its top edge is a soft wave (.contact__wave) driven by the scroll:
+        it swells as the layer comes in, travels along as you scroll on,
+        and dies down into a straight edge by the time the layer covers
+        the screen. The shape eases towards the scroll position (no jumps
+        on wheel steps) and stops redrawing as soon as it has caught up —
+        nothing moves by itself. Reduced motion: a straight edge.
      ------------------------------------------------------------------ */
   function initLayers() {
     var page = document.querySelector('.page');
     var contact = document.getElementById('contact');
     if (!page || !contact) return;
+
+    var wave = contact.querySelector('.contact__wave');
+    var path = wave && wave.querySelector('path');
+    var target = 0, cur = -1, wraf = 0, shown = false;
+    var TAU = Math.PI * 2;
+    var N = 24;                          // points along the edge (joined smoothly)
+
+    function smooth(a, b, t) {
+      var x = clamp((t - a) / (b - a), 0, 1);
+      return x * x * (3 - 2 * x);
+    }
+    // 0 → 1 as the layer enters, back to 0 before it fills the screen
+    function envelope(q) { return smooth(0, 0.18, q) * (1 - smooth(0.5, 0.92, q)); }
+
+    function draw(q) {
+      var env = envelope(q);
+      if (env < 0.002) {
+        if (shown) { wave.style.visibility = 'hidden'; shown = false; }
+        return;
+      }
+      var ph = q * TAU * 1.1;            // the wave travels as you scroll
+      var pts = [];
+      for (var i = 0; i <= N; i++) {
+        var x = i / N;
+        // two gentle swells of different lengths, never below the edge
+        var h = 0.62 * (0.5 + 0.5 * Math.sin(TAU * 1.15 * x + ph)) +
+                0.38 * (0.5 + 0.5 * Math.sin(TAU * 2.3 * x - ph * 1.6 + 1.3));
+        pts.push([x * 1000, 100 - 92 * env * h]);
+      }
+      // a smooth curve through the points (Catmull-Rom → cubic Bézier)
+      var d = 'M0,101 L' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(2);
+      for (var j = 0; j < N; j++) {
+        var p0 = pts[Math.max(j - 1, 0)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[Math.min(j + 2, N)];
+        d += ' C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ',' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(2) +
+             ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ',' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(2) +
+             ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(2);
+      }
+      d += ' L1000,101 Z';
+      path.setAttribute('d', d);
+      if (!shown) { wave.style.visibility = 'visible'; shown = true; }
+    }
+    function waveTick() {
+      wraf = 0;
+      if (cur < 0) cur = target;
+      cur += (target - cur) * 0.2;
+      if (Math.abs(target - cur) < 0.0005) cur = target;
+      draw(cur);
+      if (cur !== target) wraf = requestAnimationFrame(waveTick);
+    }
 
     var ticking = false;
     function measure() {
@@ -767,6 +822,12 @@
       var p = clamp(1 - top / vh, 0, 1);
       page.style.setProperty('--cover', p.toFixed(4));
       if (p > 0.12) contact.classList.add('is-in');
+      if (path && !reducedMotion.matches) {
+        target = p;
+        if (!wraf) wraf = requestAnimationFrame(waveTick);
+      } else if (shown) {
+        wave.style.visibility = 'hidden'; shown = false;
+      }
     }
     function onScroll() {
       if (!ticking) { ticking = true; requestAnimationFrame(measure); }
