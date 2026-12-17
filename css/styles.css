@@ -430,36 +430,50 @@ a { color: inherit; }
             mask-size: 300% 100%;
     -webkit-mask-repeat: no-repeat;
             mask-repeat: no-repeat;
-    will-change: transform, filter, opacity;
+    will-change: translate, transform, filter, opacity;
   }
   .flow-host:hover .flow__line:not(.flow__copy),
   .flow-host:focus-visible .flow__line:not(.flow__copy) {
     -webkit-mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
             mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
-    animation: flow-out .7s cubic-bezier(.45, 0, .25, 1) both;
+    animation: flow-out .9s cubic-bezier(.42, 0, .3, 1) both,
+               flow-sway-out .9s ease-in-out both;
   }
   .flow-host:hover .flow__copy,
   .flow-host:focus-visible .flow__copy {
     -webkit-mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
             mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
-    animation: flow-in .78s cubic-bezier(.3, 0, .2, 1) .06s both;
+    animation: flow-in .92s cubic-bezier(.38, 0, .25, 1) .08s both,
+               flow-sway-in .92s ease-in-out .08s both;
   }
 }
+/* One unbroken pass each (a single eased segment, so nothing stops and
+   starts halfway): the drift, the blur, the fade and the sweeping front
+   move together; a gentle sway of the letters runs alongside as a
+   separate animation, swinging softly through its turns like water. */
 /* the original: drifts up and to the right, blurs and dissolves */
 @keyframes flow-out {
-  0%   { transform: none; filter: blur(0); opacity: 1;
+  from { translate: 0 0; filter: blur(0); opacity: 1;
          -webkit-mask-position: 100% 0; mask-position: 100% 0; }
-  50%  { transform: translate(.035em, -.07em) skewX(-4deg); }
-  100% { transform: translate(.07em, -.14em) skewX(-2deg); filter: blur(var(--flow-blur)); opacity: 0;
+  to   { translate: .07em -.14em; filter: blur(var(--flow-blur)); opacity: 0;
          -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+@keyframes flow-sway-out {
+  0%   { transform: none; }
+  45%  { transform: skewX(-3.5deg); }
+  100% { transform: skewX(-1deg); }
 }
 /* the copy: comes up from below-left, out of focus, and settles sharp */
 @keyframes flow-in {
-  0%   { transform: translate(-.07em, .14em) skewX(4deg); filter: blur(var(--flow-blur)); opacity: 0;
+  from { translate: -.07em .14em; filter: blur(var(--flow-blur)); opacity: 0;
          -webkit-mask-position: 100% 0; mask-position: 100% 0; }
-  55%  { transform: translate(-.015em, .03em) skewX(-1.5deg); }
-  100% { transform: none; filter: blur(0); opacity: 1;
+  to   { translate: 0 0; filter: blur(0); opacity: 1;
          -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+@keyframes flow-sway-in {
+  0%   { transform: skewX(3deg); }
+  55%  { transform: skewX(-1.2deg); }
+  100% { transform: none; }
 }
 
 /* --- nav + portrait row --- */
