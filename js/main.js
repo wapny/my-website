@@ -88,7 +88,7 @@
   function initAccordion() {
     var SEL = 'a[href], button, [role="button"], summary';
     var SKIP = { SCRIPT: 1, STYLE: 1, SVG: 1, svg: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1 };
-    var DUR = 800, STAGGER = 120;        // ms; matches the CSS animation
+    var DUR = 1250, STAGGER = 180;       // ms; matches the CSS animation
 
     function skipped(node, host) {
       for (var el = node.parentNode; el && el !== host.parentNode; el = el.parentNode) {

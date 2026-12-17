@@ -395,12 +395,11 @@ a { color: inherit; }
   text-underline-position: from-font;
 }
 .site-header__cta-arrow { display: inline-block; transition: transform .3s var(--ease-out); }
-.site-header__cta:hover .site-header__cta-arrow { transform: translate(2px, -2px); }
 
 /* Accordion: the hover effect of every link and button with text — now and
    later (js/main.js → initAccordion splits their text into letters and adds
    .acc-host). On each new hover the letters open out from the centre like
-   the folds of an accordion, then calmly close back into the word (≈0.9 s,
+   the folds of an accordion, then calmly close back into the word (≈1.4 s,
    once, played to the end). Letters move with relative offsets, which take
    no room: the button keeps its width and nothing around it shifts. The
    whole text stays available to screen readers (.acc__sr); the letters are
@@ -422,12 +421,14 @@ a { color: inherit; }
   left: 0;
 }
 .acc-host.is-acc .acc__l {
-  animation: acc-fold .8s cubic-bezier(.45, 0, .35, 1) var(--ad, 0s) both;
+  animation: acc-fold 1.25s linear var(--ad, 0s) both;
 }
 /* --a: the letter's place from the centre (…, -1, 0, 1, …) */
 @keyframes acc-fold {
-  0%, 100% { left: 0; }
-  45%      { left: calc(var(--a, 0) * .045em); }
+  /* opens out smoothly, then closes back more slowly, settling softly */
+  0%   { left: 0; animation-timing-function: cubic-bezier(.33, 0, .25, 1); }
+  38%  { left: calc(var(--a, 0) * .1em); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  100% { left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .acc-host.is-acc .acc__l { animation: none; }
@@ -469,7 +470,6 @@ a { color: inherit; }
   border-top: 1px solid var(--c-line);
 }
 .nav-link--last { border-bottom: 1px solid var(--c-line); }
-.nav-link:hover { padding-left: calc(34 * var(--u)); }
 
 /* --- portrait --- */
 .portrait {
@@ -760,7 +760,6 @@ a { color: inherit; }
   transition: transform .35s var(--ease-out);
 }
 .send-btn:hover { background: var(--c-dark-text); color: var(--c-dark); }
-.send-btn:hover .send-btn__arrow { transform: translate(2px, -2px); }
 
 .inquiry__privacy {
   width: calc(335 * var(--u));
