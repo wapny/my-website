@@ -77,6 +77,83 @@
   }
 
   /* ------------------------------------------------------------------
+     1b. Flow — the hover effect of every link and button with text
+        Each text of a link or a button (not icons or aria-hidden parts)
+        gets a copy laid exactly over it, hidden: CSS (.flow) lets the
+        label flow into that copy once per hover. The original text stays
+        the real, readable one; the copy is aria-hidden. Links and buttons
+        added later are wrapped too (MutationObserver), so new buttons get
+        the effect without any extra markup.
+     ------------------------------------------------------------------ */
+  function initFlow() {
+    var SEL = 'a[href], button, [role="button"], summary';
+    var SKIP = { SCRIPT: 1, STYLE: 1, SVG: 1, svg: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1 };
+
+    function skipped(node, host) {
+      for (var el = node.parentNode; el && el !== host.parentNode; el = el.parentNode) {
+        if (el.nodeType !== 1) continue;
+        if (SKIP[el.nodeName] || el.getAttribute('aria-hidden') === 'true') return true;
+        if (el.classList && el.classList.contains('flow')) return true;
+      }
+      return false;
+    }
+
+    function wrapText(t) {
+      var text = t.nodeValue;
+      var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+      if (!m || !m[2]) return;
+      var flow = document.createElement('span');
+      flow.className = 'flow';
+      var line = document.createElement('span');
+      line.className = 'flow__line';
+      line.textContent = m[2];
+      var copy = document.createElement('span');
+      copy.className = 'flow__line flow__copy';
+      copy.setAttribute('aria-hidden', 'true');
+      copy.textContent = m[2];
+      flow.appendChild(line);
+      flow.appendChild(copy);
+      var parent = t.parentNode;
+      if (m[1]) parent.insertBefore(document.createTextNode(m[1]), t);
+      parent.insertBefore(flow, t);
+      if (m[3]) parent.insertBefore(document.createTextNode(m[3]), t);
+      parent.removeChild(t);
+    }
+
+    function wrap(host) {
+      if (host.closest('[aria-hidden="true"]')) return;
+      var walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, null, false);
+      var list = [], t;
+      while ((t = walker.nextNode())) {
+        if (/\S/.test(t.nodeValue) && !skipped(t, host)) list.push(t);
+      }
+      if (!list.length) return;
+      list.forEach(wrapText);
+      host.classList.add('flow-host');
+    }
+
+    function scan() {
+      Array.prototype.forEach.call(document.querySelectorAll(SEL), wrap);
+    }
+    scan();
+
+    // later links and buttons (or new text in them) get it as well
+    if (window.MutationObserver) {
+      var pending = false;
+      new MutationObserver(function (records) {
+        if (pending) return;
+        for (var i = 0; i < records.length; i++) {
+          if (records[i].addedNodes.length) {
+            pending = true;
+            requestAnimationFrame(function () { pending = false; scan(); });
+            return;
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: false });
+    }
+  }
+
+  /* ------------------------------------------------------------------
      2a. Portrait — smearing wet paint under the cursor
         The portrait never moves. While the cursor moves over it, the paint
         in a ≈172 px circle is dragged along with it, stretched and mixed
@@ -691,6 +768,7 @@
   }
 
   initIntro();
+  initFlow();
   initSmear();
   initRipples();
   initLayers();

@@ -397,35 +397,69 @@ a { color: inherit; }
 .site-header__cta-arrow { display: inline-block; transition: transform .3s var(--ease-out); }
 .site-header__cta:hover .site-header__cta-arrow { transform: translate(2px, -2px); }
 
-/* Flip: on hover, a button's label rolls up once onto an identical copy
-   (Start a project, Send inquiry). The copy waits just below, clipped; on
-   hover both move up by one line and stay there while the cursor stays.
-   Leaving resets them instantly — the two lines are identical, so the
-   jump is invisible — and the next hover rolls again, once. Only with a
-   real pointer; no rolling with reduced motion. */
-.flip {
+/* Flow: the hover effect of every link and button with text — now and later
+   (js/main.js → initFlow wraps their text and adds .flow-host). On each new
+   hover the label flows once into an identical copy of itself: the original
+   drifts diagonally up and away, softly blurred, while the copy rises out
+   of the water from below-left into place; a soft front sweeps across the
+   word from left to right, so it changes like a wave. It plays once and
+   rests on the copy while the cursor stays; leaving resets it instantly
+   (the two lines are identical, so the jump is invisible). At rest only
+   the original is seen. Off on touch devices and with reduced motion. */
+.flow {
   position: relative;
   display: inline-block;
-  overflow: hidden;
-  vertical-align: top;
   text-decoration: inherit;
 }
-.flip__text {
+.flow__line {
   display: block;
-  white-space: nowrap;
   text-decoration: inherit;
 }
-.flip__copy {
+.flow__copy {
   position: absolute;
-  left: 0;
-  top: 100%;
+  inset: 0;
+  opacity: 0;
+  user-select: none;
+  pointer-events: none;
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :hover > .flip > .flip__text,
-  :focus-visible > .flip > .flip__text {
-    transform: translate3d(0, -100%, 0);
-    transition: transform .55s cubic-bezier(.65, 0, .25, 1);
+  .flow-host:hover .flow__line,
+  .flow-host:focus-visible .flow__line {
+    --flow-blur: calc(.035em + 1px);
+    -webkit-mask-size: 300% 100%;
+            mask-size: 300% 100%;
+    -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+    will-change: transform, filter, opacity;
   }
+  .flow-host:hover .flow__line:not(.flow__copy),
+  .flow-host:focus-visible .flow__line:not(.flow__copy) {
+    -webkit-mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
+            mask-image: linear-gradient(105deg, rgba(0, 0, 0, 0) 35%, #000 65%);
+    animation: flow-out .7s cubic-bezier(.45, 0, .25, 1) both;
+  }
+  .flow-host:hover .flow__copy,
+  .flow-host:focus-visible .flow__copy {
+    -webkit-mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
+            mask-image: linear-gradient(105deg, #000 35%, rgba(0, 0, 0, 0) 65%);
+    animation: flow-in .78s cubic-bezier(.3, 0, .2, 1) .06s both;
+  }
+}
+/* the original: drifts up and to the right, blurs and dissolves */
+@keyframes flow-out {
+  0%   { transform: none; filter: blur(0); opacity: 1;
+         -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  50%  { transform: translate(.035em, -.07em) skewX(-4deg); }
+  100% { transform: translate(.07em, -.14em) skewX(-2deg); filter: blur(var(--flow-blur)); opacity: 0;
+         -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+/* the copy: comes up from below-left, out of focus, and settles sharp */
+@keyframes flow-in {
+  0%   { transform: translate(-.07em, .14em) skewX(4deg); filter: blur(var(--flow-blur)); opacity: 0;
+         -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  55%  { transform: translate(-.015em, .03em) skewX(-1.5deg); }
+  100% { transform: none; filter: blur(0); opacity: 1;
+         -webkit-mask-position: 0 0; mask-position: 0 0; }
 }
 
 /* --- nav + portrait row --- */
