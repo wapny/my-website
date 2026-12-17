@@ -394,8 +394,39 @@ a { color: inherit; }
   text-decoration-thickness: from-font;
   text-underline-position: from-font;
 }
-.site-header__cta span { display: inline-block; transition: transform .3s var(--ease-out); }
-.site-header__cta:hover span { transform: translate(2px, -2px); }
+.site-header__cta-arrow { display: inline-block; transition: transform .3s var(--ease-out); }
+.site-header__cta:hover .site-header__cta-arrow { transform: translate(2px, -2px); }
+
+/* Flip: on hover, a button's label rolls up once onto an identical copy
+   (Start a project, Send inquiry). The copy waits just below, clipped; on
+   hover both move up by one line and stay there while the cursor stays.
+   Leaving resets them instantly — the two lines are identical, so the
+   jump is invisible — and the next hover rolls again, once. Only with a
+   real pointer; no rolling with reduced motion. */
+.flip {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  text-decoration: inherit;
+}
+.flip__text {
+  display: block;
+  white-space: nowrap;
+  text-decoration: inherit;
+}
+.flip__copy {
+  position: absolute;
+  left: 0;
+  top: 100%;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :hover > .flip > .flip__text,
+  :focus-visible > .flip > .flip__text {
+    transform: translate3d(0, -100%, 0);
+    transition: transform .55s cubic-bezier(.65, 0, .25, 1);
+  }
+}
 
 /* --- nav + portrait row --- */
 .hero__body {
@@ -760,7 +791,7 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .hero__inner { transform: none; }
   .js .reveal { transform: none; transition: opacity .3s ease; }
-  .nav-link, .send-btn__arrow, .site-header__cta span { transition: none; }
+  .nav-link, .send-btn__arrow, .site-header__cta-arrow { transition: none; }
 }
 
 /* ==========================================================================
