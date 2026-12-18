@@ -1,10 +1,14 @@
-Frames f00–f30.webp: processed stills from the stock video
+Frames f00–f60.webp: processed stills from the stock video
 "Sea waves hitting the sandy seashore" (Mixkit, clip 1953),
 https://mixkit.co/free-stock-video/sea-waves-hitting-the-sandy-seashore-1953/
 used under the Mixkit Stock Video Free License (free for commercial and
 personal use): https://mixkit.co/license/#videoFree
 
-Processing: 24.0–31.5 s of the 720p version, one frame every 0.25 s,
-cropped, turned by 180°, converted to greyscale (dark water, white foam),
-the sand made transparent. These frames are part of this website's design
-and are not offered for separate download or reuse.
+Processing: 24.0–31.5 s of the 1080p version, one frame every 0.125 s,
+turned by 180°, converted to greyscale (dark water, white foam), the sand
+made transparent; from each frame a band of rows around the leading edge
+of the foam (the edge on row 90), scaled to 1440×240. Foam left on the
+sand above the edge removed; below the edge the foam gives way to dark
+water by its own brightness. No sharpening, no blur.
+These frames are part of this website's design and are not offered for
+separate download or reuse.
