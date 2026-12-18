@@ -763,8 +763,9 @@
         the scroll position alone (neighbouring frames are cross-faded),
         so scrolling down the foam washes up over the hero, scrolling up it
         runs back in reverse, and when the scroll stops the water stops.
-        It starts the moment the layer appears and leaves the screen with
-        the hero, once the layer is in place. Reduced motion: no surf.
+        The strip shows, already in full, as soon as its top enters the
+        viewport, before the layer's black does (both ways), and leaves the
+        screen with the hero once the layer is in place. Reduced motion: no surf.
      ------------------------------------------------------------------ */
   function initLayers() {
     var page = document.querySelector('.page');
@@ -816,14 +817,16 @@
     function hide() {
       if (shown) { canvas.style.visibility = 'hidden'; shown = false; }
     }
+    function show() {
+      if (!shown) { canvas.style.visibility = 'visible'; shown = true; }
+    }
 
-    function draw(p) {
-      if (ready < N || p <= 0 || p >= 1) { hide(); return; }
-      // the water rises out of the layer's edge at first, then the surf runs on
-      var rise = smooth(0, 0.18, p);
+    function draw(p, near) {
+      if (ready < N || !near || p >= 1) { hide(); return; }
+      // the water is there in full from the first pixel of the transition
       var run = smooth(0, 0.92, p);
-      var key = W + ':' + rise.toFixed(4) + ':' + run.toFixed(4);
-      if (key === last) return;
+      var key = W + ':' + run.toFixed(4);
+      if (key === last) { show(); return; }
       last = key;
 
       // the frames are scaled down evenly (never squashed) to fit the thin
@@ -834,7 +837,7 @@
       var s = H / SPAN, cw = PIECE, dw = cw * s, dh = FH * s;
       var ov = dw * 0.12, stepX = dw - ov;
       var n = Math.ceil((W + ov) / stepX) + 1;
-      var edge = (0.5 - 0.16 * smooth(0.05, 0.95, p)) * H + (1 - rise) * H;
+      var edge = (0.5 - 0.16 * smooth(0.05, 0.95, p)) * H;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.imageSmoothingQuality = bg.imageSmoothingQuality = 'high';
@@ -873,7 +876,7 @@
       ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = '#0b0b0b';                    // the last pixels: plain black
       ctx.fillRect(0, H - 3, W, 3);
-      if (!shown) { canvas.style.visibility = 'visible'; shown = true; }
+      show();
     }
 
     var ticking = false;
@@ -885,9 +888,11 @@
       page.style.setProperty('--cover', p.toFixed(4));
       if (p > 0.12) contact.classList.add('is-in');
       if (ctx && !reducedMotion.matches) {
-        if (top < vh * 2.5) load();                // fetch the frames as the layer nears
+        if (top < vh * 4) load();                  // fetch the frames well before the layer nears
         if (contact.clientWidth !== W) resize();
-        draw(p);                                   // straight from the scroll position
+        // the strip sits just above the layer: it shows as soon as any of it
+        // enters the viewport, before the layer's black does
+        draw(p, top - H + 2 < vh);                 // straight from the scroll position
       } else hide();
     }
     function onScroll() {
@@ -895,7 +900,7 @@
     }
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', function () { W = 0; onScroll(); });
-    window.addEventListener('load', function () { setTimeout(load, 1500); });
+    window.addEventListener('load', load);
     measure();
   }
 
