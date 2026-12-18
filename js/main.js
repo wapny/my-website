@@ -754,17 +754,15 @@
   /* ------------------------------------------------------------------
      3. Layered transition — Contact runs up over the sticky hero like
         the sea up a beach
-        The layer still slides over the hero with the scroll. Its leading
-        edge is drawn on a canvas (.contact__shore): dark water with an
-        irregular edge of soft white foam, lace behind it and a few light
-        glints on the water, and a thin film of water running ahead.
-        Everything is a function of the scroll position alone — the shape
-        of the edge, where the foam sits, how far the water has run — so it
-        is fully reversible: scrolling down the water washes up over the
-        hero, scrolling up it draws back down and the hero reappears; stop
-        anywhere and the water stops there. It starts the moment the layer
-        appears; once the layer is in place the edge has calmed into a
-        straight one and the canvas is hidden. Reduced motion: no shore.
+        The edge of the layer is real surf: 31 frames of an overhead shot
+        of waves running up a sandy beach (assets/surf, see SOURCE.txt),
+        turned to greyscale — dark water, white foam — with the sand cut
+        away so the hero shows through. The frame on show is picked from
+        the scroll position alone (neighbouring frames are cross-faded),
+        so scrolling down the foam washes up over the hero, scrolling up it
+        runs back in reverse, and when the scroll stops the water stops.
+        It starts the moment the layer appears and leaves the screen with
+        the hero, once the layer is in place. Reduced motion: no surf.
      ------------------------------------------------------------------ */
   function initLayers() {
     var page = document.querySelector('.page');
@@ -773,166 +771,66 @@
 
     var canvas = contact.querySelector('.contact__shore');
     var ctx = canvas && canvas.getContext && canvas.getContext('2d');
-    var W = 0, BAND = 0, INNER = 30, dpr = 1, shown = false;
-    var bubbles = [], clumps = [], glints = [];
+    var N = 31, FW = 960, FH = 450;                 // frames and their size
+    var frames = [], ready = 0, requested = false;
+    var W = 0, H = 0, dpr = 1, shown = false, last = '';
 
     function smooth(a, b, t) {
       var x = clamp((t - a) / (b - a), 0, 1);
       return x * x * (3 - 2 * x);
     }
-    function hash(n) { var s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
-    // smooth 1-D value noise, 0…1
-    function noise(t) {
-      var i = Math.floor(t), f = t - i;
-      f = f * f * (3 - 2 * f);
-      return hash(i) * (1 - f) + hash(i + 1) * f;
-    }
-    // the water is there at once, and lies down flat before the layer is in place
-    function envelope(p) { return smooth(0, 0.035, p) * (1 - smooth(0.72, 0.97, p)); }
 
-    // fixed sets of foam (seeded, so always the same): bubbles, gathered in
-    // patches like real foam; soft clumps right behind the edge; glints
-    function seed() {
-      bubbles = []; clumps = []; glints = [];
-      var nb = Math.round(W / 2.2), nc = Math.round(W / 12), ng = Math.round(W / 36);
-      for (var i = 0; i < nb; i++) {
-        var depth = Math.pow(hash(i * 3.1 + 1), 2.2);           // most foam right at the edge
-        var u = hash(i * 7.7 + 2);
-        if (depth > 0.15 && noise(u * W / 70 + 300) < 0.38) continue;   // gaps between patches
-        bubbles.push({
-          u: u, d: depth,
-          r: 1 + 4.6 * hash(i * 1.9 + 3) * (1 - depth * 0.6),
-          a: (0.35 + 0.55 * hash(i * 5.3 + 4)) * (1 - depth * 0.5),
-          drift: 30 + 70 * hash(i * 2.7 + 5)
-        });
-      }
-      for (var c = 0; c < nc; c++) {
-        clumps.push({ u: hash(c * 5.9 + 11), d: 0.5 * Math.pow(hash(c * 2.3 + 12), 3),
-                      r: 5 + 7 * hash(c * 8.9 + 13), a: 0.22 + 0.3 * hash(c * 6.7 + 14),
-                      drift: 25 + 50 * hash(c * 3.3 + 15) });
-      }
-      for (var j = 0; j < ng; j++) {
-        glints.push({ u: hash(j * 9.1 + 6), d: 0.35 + 0.6 * hash(j * 4.3 + 7),
-                      w: 8 + 26 * hash(j * 6.1 + 8), a: 0.06 + 0.14 * hash(j * 3.7 + 9),
-                      drift: 20 + 60 * hash(j * 8.3 + 10) });
+    function load() {
+      if (requested || !ctx) return;
+      requested = true;
+      for (var i = 0; i < N; i++) {
+        var img = new Image();
+        img.decoding = 'async';
+        img.onload = function () { ready++; if (ready === N) { last = ''; onScroll(); } };
+        img.src = 'assets/surf/f' + (i < 10 ? '0' : '') + i + '.webp';
+        frames.push(img);
       }
     }
 
     function resize() {
-      if (!ctx) return;
       W = contact.clientWidth;
-      BAND = clamp(W * 0.11, 64, 170);   // how far the water can run up, px
+      H = Math.round(Math.min(W * FH / FW, window.innerHeight * 0.6));
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.style.top = -BAND + 'px';
-      canvas.style.height = (BAND + INNER) + 'px';
+      canvas.style.top = -(H - 2) + 'px';           // overlaps the layer by 2px
+      canvas.style.height = H + 'px';
       canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round((BAND + INNER) * dpr);
-      seed();
+      canvas.height = Math.round(H * dpr);
+      last = '';
+    }
+
+    function hide() {
+      if (shown) { canvas.style.visibility = 'hidden'; shown = false; }
     }
 
     function draw(p) {
-      var env = envelope(p);
-      if (env < 0.003 || !W) {
-        if (shown) { canvas.style.visibility = 'hidden'; shown = false; }
-        return;
-      }
-      var H = BAND + INNER;
+      if (ready < N || p <= 0 || p >= 1) { hide(); return; }
+      // the water rises out of the layer's edge at first, then the surf runs on
+      var rise = smooth(0, 0.18, p);
+      var f = smooth(0, 0.92, p) * (N - 1);
+      var i0 = Math.floor(f), i1 = Math.min(i0 + 1, N - 1), t = f - i0;
+      var key = W + ':' + rise.toFixed(4) + ':' + f.toFixed(3);
+      if (key === last) return;
+      last = key;
+
+      // cover the canvas like object-fit: cover, anchored to the bottom
+      var dw = Math.max(W, H * FW / FH), dh = dw * FH / FW;
+      var dx = (W - dw) / 2, dy = H - dh + (1 - rise) * dh;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-
-      // the edge: an irregular line of foam that advances and draws back
-      var STEP = 4, n = Math.ceil(W / STEP), edge = new Array(n + 1);
-      for (var i = 0; i <= n; i++) {
-        var x = i * STEP;
-        var h = 0.5 * noise(x / 380 + p * 1.6) +
-                0.32 * noise(x / 150 - p * 2.4 + 40) +
-                0.18 * noise(x / 55 + p * 5 + 90);
-        edge[i] = BAND - env * BAND * (0.14 + 0.82 * h);
+      ctx.globalCompositeOperation = 'lighter';     // exact cross-fade of the two frames
+      ctx.globalAlpha = 1 - t;
+      ctx.drawImage(frames[i0], dx, dy, dw, dh);
+      if (t > 0.001) {
+        ctx.globalAlpha = t;
+        ctx.drawImage(frames[i1], dx, dy, dw, dh);
       }
-      function edgeAt(x) {
-        var k = clamp(x / STEP, 0, n), i0 = Math.floor(k), i1 = Math.min(i0 + 1, n);
-        return edge[i0] + (edge[i1] - edge[i0]) * (k - i0);
-      }
-      function trace(offset) {
-        ctx.moveTo(0, edge[0] + offset(0));
-        for (var i = 1; i <= n; i++) ctx.lineTo(i * STEP, edge[i] + offset(i * STEP));
-      }
-
-      // a thin film of water running ahead of the foam over the sand
-      ctx.beginPath();
-      trace(function (x) { return -(4 + 9 * noise(x / 90 + p * 3 + 7)) * env; });
-      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
-      ctx.fillStyle = 'rgba(11, 11, 11, .1)';
-      ctx.fill();
-
-      // the dark water
-      ctx.beginPath();
-      trace(function () { return 0; });
-      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
-      ctx.fillStyle = '#0b0b0b';
-      ctx.fill();
-
-      var F = 10 + BAND * 0.3 * env;     // depth of the foam behind the edge
-      var foam = smooth(0, 0.25, env);
-
-      // light glints on the water, behind the foam
-      ctx.lineCap = 'round';
-      for (var g = 0; g < glints.length; g++) {
-        var gl = glints[g];
-        var gx = ((gl.u * W + p * gl.drift * 3) % W + W) % W;
-        var gy = edgeAt(gx) + F + gl.d * (H - edgeAt(gx) - F);
-        if (gy > H - 2) continue;
-        ctx.strokeStyle = 'rgba(255, 255, 255, ' + (gl.a * foam).toFixed(3) + ')';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(gx - gl.w / 2, gy); ctx.lineTo(gx + gl.w / 2, gy + 1); ctx.stroke();
-      }
-
-      // a soft glow of foam along the edge, then the edge itself, broken up
-      ctx.lineJoin = 'round';
-      ctx.beginPath(); trace(function () { return 3; });
-      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.16 * foam).toFixed(3) + ')';
-      ctx.lineWidth = 12; ctx.stroke();
-      ctx.setLineDash([60, 8, 24, 5, 110, 12, 16, 4, 44, 10]);
-      ctx.lineDashOffset = -p * 220;
-      ctx.beginPath(); trace(function () { return 1; });
-      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.82 * foam).toFixed(3) + ')';
-      ctx.lineWidth = 4; ctx.stroke();
-      // lace further back
-      ctx.setLineDash([4, 9, 14, 6, 3, 11, 26, 8, 8, 13]);
-      ctx.lineDashOffset = p * 140;
-      ctx.beginPath(); trace(function (x) { return F * (0.55 + 0.35 * noise(x / 120 - p * 2 + 60)); });
-      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.32 * foam).toFixed(3) + ')';
-      ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.setLineDash([]);
-
-      // soft clumps of foam just behind the edge: the white mass of the wave
-      for (var q = 0; q < clumps.length; q++) {
-        var cl = clumps[q];
-        var cx = ((cl.u * W + p * cl.drift) % W + W) % W;
-        var cy = edgeAt(cx) + 2 + cl.d * F;
-        var cr = cl.r * (0.6 + 0.4 * env);
-        var ca = (cl.a * 1.4 * foam).toFixed(3);
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(1.6, 1);                // flattened along the edge
-        var grad = ctx.createRadialGradient(0, 0, 0, 0, 0, cr);
-        grad.addColorStop(0, 'rgba(255, 255, 255, ' + ca + ')');
-        grad.addColorStop(0.55, 'rgba(255, 255, 255, ' + (ca * 0.6).toFixed(3) + ')');
-        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath(); ctx.arc(0, 0, cr, 0, 6.2832); ctx.fill();
-        ctx.restore();
-      }
-
-      // the bubbles of the foam: thick at the edge, thinning out behind it
-      for (var b = 0; b < bubbles.length; b++) {
-        var bb = bubbles[b];
-        var bx = ((bb.u * W + p * bb.drift) % W + W) % W;
-        var by = edgeAt(bx) + 1 + bb.d * F;
-        ctx.fillStyle = 'rgba(255, 255, 255, ' + (bb.a * foam).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(bx, by, bb.r * (0.6 + 0.4 * env), 0, 6.2832); ctx.fill();
-      }
-
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
       if (!shown) { canvas.style.visibility = 'visible'; shown = true; }
     }
 
@@ -945,17 +843,17 @@
       page.style.setProperty('--cover', p.toFixed(4));
       if (p > 0.12) contact.classList.add('is-in');
       if (ctx && !reducedMotion.matches) {
+        if (top < vh * 2.5) load();                // fetch the frames as the layer nears
         if (contact.clientWidth !== W) resize();
-        draw(p);                          // straight from the scroll position
-      } else if (shown) {
-        canvas.style.visibility = 'hidden'; shown = false;
-      }
+        draw(p);                                   // straight from the scroll position
+      } else hide();
     }
     function onScroll() {
       if (!ticking) { ticking = true; requestAnimationFrame(measure); }
     }
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', function () { W = 0; onScroll(); });
+    window.addEventListener('load', function () { setTimeout(load, 1500); });
     measure();
   }
 

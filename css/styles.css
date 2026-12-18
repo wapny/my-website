@@ -629,12 +629,10 @@ a { color: inherit; }
   pointer-events: none;
 }
 
-/* the water's edge: a canvas over the seam between the hero and this layer
-   (js/main.js → initLayers sets its size and draws it). Dark water with
-   soft white foam and light glints runs up over the hero as you scroll down
-   and draws back as you scroll up — its every state is a function of the
-   scroll position, so it stops wherever the scroll stops. Hidden when the
-   layer is out of view or fully in place. */
+/* the water's edge: real surf on a canvas over the seam between the hero
+   and this layer (js/main.js → initLayers sizes it and draws frames from
+   assets/surf, picked by the scroll position). Hidden when the layer is out
+   of view or fully in place. */
 .contact__shore {
   position: absolute;
   left: 0;
