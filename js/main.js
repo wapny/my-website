@@ -757,7 +757,9 @@
         The edge of the layer is real surf: 31 frames of an overhead shot
         of waves running up a sandy beach (assets/surf, see SOURCE.txt),
         turned to greyscale — dark water, white foam — with the sand cut
-        away so the hero shows through. The frame on show is picked from
+        away so the hero shows through. Only a thin strip (about 94px on a
+        desktop) is shown: the ragged leading edge of the foam with dark
+        water close behind it. The frame on show is picked from
         the scroll position alone (neighbouring frames are cross-faded),
         so scrolling down the foam washes up over the hero, scrolling up it
         runs back in reverse, and when the scroll stops the water stops.
@@ -772,8 +774,16 @@
     var canvas = contact.querySelector('.contact__shore');
     var ctx = canvas && canvas.getContext && canvas.getContext('2d');
     var N = 31, FW = 960, FH = 450;                 // frames and their size
+    // the row of each frame where the foam begins (measured from the frames)
+    var FRONT = [207,205,204,205,204,201,199,195,192,189,186,182,180,177,174,172,
+                 169,167,166,164,162,162,162,161,159,158,156,155,155,153,151];
     var frames = [], ready = 0, requested = false;
     var W = 0, H = 0, dpr = 1, shown = false, last = '';
+    // pieces laid across the width: source rows per strip height, piece width
+    // and where each piece is cut from (frame px), and how many moments
+    var SPAN = 115, PIECE = 560, CUT = [0, 400, 200, 330, 60], TILES = 3;
+    var buf = document.createElement('canvas'), bg = buf.getContext('2d');
+    var shade = document.createElement('canvas'), sg = shade.getContext('2d');
 
     function smooth(a, b, t) {
       var x = clamp((t - a) / (b - a), 0, 1);
@@ -794,12 +804,16 @@
 
     function resize() {
       W = contact.clientWidth;
-      H = Math.round(Math.min(W * FH / FW, window.innerHeight * 0.6));
+      H = Math.round(clamp(W * 0.065, 44, 100));    // a thin edge of water, px
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.style.top = -(H - 2) + 'px';           // overlaps the layer by 2px
       canvas.style.height = H + 'px';
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
+      buf.width = Math.ceil(PIECE * H / SPAN * dpr) + 2;
+      buf.height = canvas.height;
+      shade.width = canvas.width;
+      shade.height = canvas.height;
       last = '';
     }
 
@@ -811,25 +825,80 @@
       if (ready < N || p <= 0 || p >= 1) { hide(); return; }
       // the water rises out of the layer's edge at first, then the surf runs on
       var rise = smooth(0, 0.18, p);
-      var f = smooth(0, 0.92, p) * (N - 1);
-      var i0 = Math.floor(f), i1 = Math.min(i0 + 1, N - 1), t = f - i0;
-      var key = W + ':' + rise.toFixed(4) + ':' + f.toFixed(3);
+      var run = smooth(0, 0.92, p);
+      var key = W + ':' + rise.toFixed(4) + ':' + run.toFixed(4);
       if (key === last) return;
       last = key;
 
-      // cover the canvas like object-fit: cover, anchored to the bottom
-      var dw = Math.max(W, H * FW / FH), dh = dw * FH / FW;
-      var dx = (W - dw) / 2, dy = H - dh + (1 - rise) * dh;
+      // the frames are scaled down evenly (never squashed) to fit the thin
+      // strip. Across the width, pieces of them are laid side by side, each
+      // cut from a different part of the frame and a different moment of
+      // the clip (nothing repeats), their foam edges lined up, the seams
+      // blended.
+      var s = H / SPAN, cw = PIECE, dw = cw * s, dh = FH * s;
+      var ov = dw * 0.3, stepX = dw - ov;
+      var n = Math.ceil((W + ov) / stepX) + 1;
+      var edge = (0.42 - 0.22 * smooth(0.05, 0.95, p)) * H + (1 - rise) * H;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'lighter';     // exact cross-fade of the two frames
-      ctx.globalAlpha = 1 - t;
-      ctx.drawImage(frames[i0], dx, dy, dw, dh);
-      if (t > 0.001) {
-        ctx.globalAlpha = t;
-        ctx.drawImage(frames[i1], dx, dy, dw, dh);
+      for (var k = 0; k < n; k++) {
+        var f = run * (N - 1 - 4 * (TILES - 1)) + 4 * (k % TILES);
+        var i0 = Math.floor(f), i1 = Math.min(i0 + 1, N - 1), t = f - i0;
+        var front = FRONT[i0] + (FRONT[i1] - FRONT[i0]) * t;
+        var dy = edge - front * s;
+        var sx = CUT[k % CUT.length];
+        bg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bg.globalCompositeOperation = 'source-over';
+        bg.clearRect(0, 0, dw + 1, H);
+        bg.globalCompositeOperation = 'lighter';  // exact cross-fade of the two frames
+        bg.globalAlpha = 1 - t;
+        bg.drawImage(frames[i0], sx, 0, cw, FH, 0, dy, dw, dh);
+        if (t > 0.001) { bg.globalAlpha = t; bg.drawImage(frames[i1], sx, 0, cw, FH, 0, dy, dw, dh); }
+        bg.globalAlpha = 1;
+        bg.globalCompositeOperation = 'destination-out';
+        if (k > 0) {                               // feather the seam with the piece before
+          var fl = bg.createLinearGradient(0, 0, ov, 0);
+          fl.addColorStop(0, 'rgba(0,0,0,1)'); fl.addColorStop(1, 'rgba(0,0,0,0)');
+          bg.fillStyle = fl; bg.fillRect(0, 0, ov, H);
+        }
+        ctx.drawImage(buf, 0, 0, Math.ceil(dw * dpr), buf.height, -ov * 0.6 + k * stepX, 0, Math.ceil(dw * dpr) / dpr, H);
       }
-      ctx.globalAlpha = 1;
+      // tongues of foam left on the sand fade out above the edge
+      var t0 = Math.max(0, edge - H * 0.3), t1 = edge + H * 0.02;
+      var top = ctx.createLinearGradient(0, t0, 0, t1);
+      top.addColorStop(0, 'rgba(0,0,0,1)');
+      top.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = top;
+      ctx.fillRect(0, 0, W, t1);
+      // the dark water behind the foam: its edge is the ragged outline of
+      // the foam itself, moved down and along, so the band of foam is wide
+      // here and narrow there, as real foam is
+      var Wd = canvas.width, Hd = canvas.height;
+      sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.globalCompositeOperation = 'source-over';
+      sg.clearRect(0, 0, Wd, Hd);
+      var shift = Math.round(W * 0.37 * dpr) % Wd;
+      for (var r = 0; r < 2; r++) {
+        var sy = Math.round(H * (r ? 0.36 : 0.22) * dpr), sxo = r ? Wd - shift : shift;
+        sg.globalAlpha = r ? 1 : 0.55;
+        sg.drawImage(canvas, sxo, sy);
+        sg.drawImage(canvas, sxo - Wd, sy);
+      }
+      sg.globalAlpha = 1;
+      sg.fillRect(0, Math.round((edge + H * 0.6) * dpr), Wd, Hd);   // and solid below
+      sg.globalCompositeOperation = 'source-in';
+      sg.fillStyle = '#0b0b0b';
+      sg.fillRect(0, 0, Wd, Hd);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.filter = 'blur(' + (1.5 * dpr).toFixed(1) + 'px)';
+      ctx.drawImage(shade, 0, 0);
+      ctx.filter = 'none';
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#0b0b0b';
+      ctx.fillRect(0, Hd - Math.ceil(3 * dpr), Wd, Math.ceil(3 * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       if (!shown) { canvas.style.visibility = 'visible'; shown = true; }
     }
