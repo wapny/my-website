@@ -509,24 +509,12 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* A soft reflection over the photo, like light on water (js/main.js →
-   initPortrait moves it with the cursor and fades it in and out). Wide and
-   flat, faint, blended softly so the photo keeps its colours; invisible at
-   rest, never outside the frame (the card clips it). */
-.portrait__glint {
+/* Paint smear over the portrait (js/main.js → initSmear): a WebGL canvas,
+   transparent wherever nothing is smeared, hidden while at rest */
+.portrait-smear {
   position: absolute;
-  inset: 0;
   pointer-events: none;
-  opacity: 0;
-  mix-blend-mode: screen;
-  background:
-    radial-gradient(ellipse 40% 11% at var(--gx, 50%) var(--gy, 50%),
-      rgba(255, 255, 255, .15), rgba(255, 255, 255, .06) 55%, rgba(255, 255, 255, 0) 100%),
-    radial-gradient(ellipse 72% 28% at var(--gx, 50%) var(--gy, 50%),
-      rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 100%);
-}
-@media (prefers-reduced-motion: reduce) {
-  .portrait__glint { display: none; }
+  visibility: hidden;
 }
 
 /* --- Venice architectural continuation (Figma 27:4) --- */
