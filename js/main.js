@@ -633,11 +633,6 @@
     svg.removeAttribute('style');
     svg.setAttribute('aria-hidden', 'true');
 
-    // the lines' colour: a deeper, darker blue than the Figma #6488AB
-    // (same opacities and width, so they stay fine and light)
-    var LINE = '#2C5A92';
-    Array.prototype.forEach.call(svg.querySelectorAll('stop'), function (s) { s.setAttribute('stop-color', LINE); });
-
     var VW = 1440, VH = 930;
     var NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
 
@@ -756,106 +751,64 @@
     finePointer.addEventListener && finePointer.addEventListener('change', update);
     reducedMotion.addEventListener && reducedMotion.addEventListener('change', update);
 
-    /* After the intro: before the content appears, the stripes flow for a
-       moment like slow water. Each line moves as a whole (transform only —
-       its shape is untouched), with a phase that shifts down the stack, so
-       neighbouring lines drift gently relative to one another. */
-    function flow() {
-      if (reducedMotion.matches) return;
-      var DURATION = 3600;               // rises 0–1.2 s, settles 2.2–3.6 s
-      var PERIOD = 3800;                 // one slow undulation, ms
-      var TAU = Math.PI * 2;
-      var start = 0;
-      lines.forEach(function (l) {
-        l.phase = (l.minY / VH) * TAU * 1.6;
-        l.el.style.transformOrigin = (VW / 2) + 'px ' + (VH / 2) + 'px';
-      });
-      function smooth(a, b, t) {
-        var x = clamp((t - a) / (b - a), 0, 1);
-        return x * x * (3 - 2 * x);
-      }
-      function step(now) {
-        if (!start) start = now;
-        var t = now - start;
-        var env = smooth(0, 1200, t) * (1 - smooth(2200, DURATION, t));
-        var w = t / PERIOD * TAU;
-        for (var i = 0; i < lines.length; i++) {
-          var ph = lines[i].phase;
-          var y = env * (7 * Math.sin(w - ph) + 2.5 * Math.sin(w * .6 + ph * 1.7));
-          var tilt = env * .3 * Math.sin(w * .8 - ph + 1);
-          lines[i].el.style.transform = 'translate(0px,' + y.toFixed(2) + 'px) skewY(' + tilt.toFixed(3) + 'deg)';
-        }
-        if (t < DURATION) requestAnimationFrame(step);
-        else lines.forEach(function (l) { l.el.style.transform = ''; });
-      }
-      requestAnimationFrame(step);
+    /* After the intro: one smooth wave runs down the field of lines, from
+       the top to the bottom. As its front passes, each line dips softly a
+       few px (transform only — its shape is untouched) and turns from the
+       Figma blue-grey to a deep blue, which it keeps. The front moves at an
+       even pace, slowing only at the very start and end. Without the
+       intro, or with reduced motion, the lines are deep blue at once. */
+    var FROM = [100, 136, 171];          // #6488AB, the Figma colour
+    var TO = [30, 72, 130];              // #1E4882, deep blue
+    lines.forEach(function (l) {
+      var m = /url\(#([^)]+)\)/.exec(l.el.getAttribute('stroke') || '');
+      var grad = m && svg.getElementById ? svg.getElementById(m[1]) : null;
+      l.stops = grad ? Array.prototype.slice.call(grad.querySelectorAll('stop')) : [];
+      l.cy = (l.minY + l.maxY) / 2;
+    });
+    function tint(l, k) {
+      var c = 'rgb(' + Math.round(FROM[0] + (TO[0] - FROM[0]) * k) + ',' +
+        Math.round(FROM[1] + (TO[1] - FROM[1]) * k) + ',' + Math.round(FROM[2] + (TO[2] - FROM[2]) * k) + ')';
+      for (var i = 0; i < l.stops.length; i++) l.stops[i].setAttribute('stop-color', c);
     }
-    document.addEventListener('wapny:hero-enter', flow);
-
-    /* Right after the intro: one soft water glint runs over the field — a
-       wide band, light blue at its edges and deep blue in the middle, that
-       passes diagonally from the top left to the bottom right, so the
-       lines light up one after another as if a thin stream ran over them,
-       then they are back to their calm blue. Drawn on fine copies of the
-       lines (same shape and motion as the lines, read each frame), stroked
-       with a moving gradient; removed when it has passed. */
-    function glint() {
-      if (reducedMotion.matches) return;
-      var NS = 'http://www.w3.org/2000/svg';
-      var DELAY = 250, DUR = 1700;
-      var DX = 1440, DY = 500;                       // direction of the run
-      var LEN = Math.sqrt(DX * DX + DY * DY);
-      var ux = DX / LEN, uy = DY / LEN;
-      var defs = svg.querySelector('defs') || svg.insertBefore(document.createElementNS(NS, 'defs'), svg.firstChild);
-      var grad = document.createElementNS(NS, 'linearGradient');
-      grad.setAttribute('id', 'ripplesGlint');
-      grad.setAttribute('gradientUnits', 'userSpaceOnUse');
-      grad.setAttribute('x1', 0); grad.setAttribute('y1', 0);
-      grad.setAttribute('x2', DX); grad.setAttribute('y2', DY);
-      [[0, '#8EC1EE', 0], [.39, '#8EC1EE', 0], [.46, '#8EC1EE', .5], [.5, '#123F7C', .78],
-       [.54, '#8EC1EE', .5], [.61, '#8EC1EE', 0], [1, '#8EC1EE', 0]].forEach(function (s) {
-        var st = document.createElementNS(NS, 'stop');
-        st.setAttribute('offset', s[0]); st.setAttribute('stop-color', s[1]); st.setAttribute('stop-opacity', s[2]);
-        grad.appendChild(st);
-      });
-      defs.appendChild(grad);
-      var g = document.createElementNS(NS, 'g');
-      g.setAttribute('fill', 'none');
-      g.setAttribute('stroke', 'url(#ripplesGlint)');
-      g.setAttribute('stroke-width', '1.4');
-      g.setAttribute('stroke-linecap', 'round');
-      var copies = lines.map(function (l) {
-        var p = document.createElementNS(NS, 'path');
-        p.setAttribute('d', l.el.getAttribute('d'));
-        g.appendChild(p);
-        return p;
-      });
-      svg.appendChild(g);
-      // the band's middle (at half the gradient) runs from before the field's
-      // top-left corner to beyond its bottom-right one
-      var mid = LEN / 2, far = 1440 * ux + 930 * uy, from = -mid - 220, to = far - mid + 220;
+    var waved = false;
+    function wave() {
+      if (waved) return;
+      waved = true;
+      if (reducedMotion.matches) { lines.forEach(function (l) { tint(l, 1); }); return; }
+      var DUR = 2600;                    // the front's run, ms
+      var SPAN = 170;                    // the colour turns over this height, design px
+      var W = 95;                        // half-width of the dip, design px
+      var DIP = 7;                       // depth of the dip, design px
+      var top = Infinity, bottom = -Infinity;
+      lines.forEach(function (l) { top = Math.min(top, l.cy); bottom = Math.max(bottom, l.cy); });
+      var from = top - SPAN - 2 * W, to = bottom + SPAN + 2 * W;
       var start = 0;
       function step(now) {
         if (!start) start = now;
-        var t = now - start - DELAY;
-        if (t < 0) { requestAnimationFrame(step); return; }
-        var k = Math.min(1, t / DUR);
-        var e = k * k * (3 - 2 * k);                 // soft start and end
-        var s = from + (to - from) * e;
-        grad.setAttribute('gradientTransform', 'translate(' + (ux * s).toFixed(1) + ' ' + (uy * s).toFixed(1) + ')');
-        for (var i = 0; i < lines.length; i++) {     // follow the lines as they are now
-          var src = lines[i].el, c = copies[i];
-          var d = src.getAttribute('d');
-          if (c.getAttribute('d') !== d) c.setAttribute('d', d);
-          c.style.transformOrigin = src.style.transformOrigin;
-          c.style.transform = src.style.transform;
+        var k = Math.min(1, (now - start) / DUR);
+        // even pace, eased only at the ends
+        var e = 0.75 * k + 0.25 * k * k * (3 - 2 * k);
+        var front = from + (to - from) * e;
+        for (var i = 0; i < lines.length; i++) {
+          var l = lines[i], d = front - l.cy;
+          var c = clamp(d / SPAN + 0.5, 0, 1);
+          c = c * c * (3 - 2 * c);
+          if (c !== l.tinted) { tint(l, c); l.tinted = c; }
+          var y = DIP * Math.exp(-(d * d) / (W * W));
+          l.el.style.transform = y > 0.02 ? 'translate(0px,' + y.toFixed(2) + 'px)' : '';
         }
         if (k < 1) requestAnimationFrame(step);
-        else { svg.removeChild(g); defs.removeChild(grad); }
+        else lines.forEach(function (l) { tint(l, 1); l.el.style.transform = ''; });
       }
       requestAnimationFrame(step);
     }
-    document.addEventListener('wapny:hero-enter', glint);
+    if (root.classList.contains('intro-on')) {
+      document.addEventListener('wapny:hero-enter', wave);
+      setTimeout(wave, 9000);            // in case the intro never reports its end
+    } else {
+      lines.forEach(function (l) { tint(l, 1); });
+      waved = true;
+    }
 
     /* The Figma lines fade out (gradient stops ≈ 0) where the photo and the
        nav sit on top of them. While that content is still hidden, those
