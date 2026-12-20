@@ -633,6 +633,11 @@
     svg.removeAttribute('style');
     svg.setAttribute('aria-hidden', 'true');
 
+    // the lines' colour: a deeper, darker blue than the Figma #6488AB
+    // (same opacities and width, so they stay fine and light)
+    var LINE = '#2C5A92';
+    Array.prototype.forEach.call(svg.querySelectorAll('stop'), function (s) { s.setAttribute('stop-color', LINE); });
+
     var VW = 1440, VH = 930;
     var NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
 
@@ -786,6 +791,71 @@
       requestAnimationFrame(step);
     }
     document.addEventListener('wapny:hero-enter', flow);
+
+    /* Right after the intro: one soft water glint runs over the field — a
+       wide band, light blue at its edges and deep blue in the middle, that
+       passes diagonally from the top left to the bottom right, so the
+       lines light up one after another as if a thin stream ran over them,
+       then they are back to their calm blue. Drawn on fine copies of the
+       lines (same shape and motion as the lines, read each frame), stroked
+       with a moving gradient; removed when it has passed. */
+    function glint() {
+      if (reducedMotion.matches) return;
+      var NS = 'http://www.w3.org/2000/svg';
+      var DELAY = 250, DUR = 1700;
+      var DX = 1440, DY = 500;                       // direction of the run
+      var LEN = Math.sqrt(DX * DX + DY * DY);
+      var ux = DX / LEN, uy = DY / LEN;
+      var defs = svg.querySelector('defs') || svg.insertBefore(document.createElementNS(NS, 'defs'), svg.firstChild);
+      var grad = document.createElementNS(NS, 'linearGradient');
+      grad.setAttribute('id', 'ripplesGlint');
+      grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+      grad.setAttribute('x1', 0); grad.setAttribute('y1', 0);
+      grad.setAttribute('x2', DX); grad.setAttribute('y2', DY);
+      [[0, '#8EC1EE', 0], [.39, '#8EC1EE', 0], [.46, '#8EC1EE', .5], [.5, '#123F7C', .78],
+       [.54, '#8EC1EE', .5], [.61, '#8EC1EE', 0], [1, '#8EC1EE', 0]].forEach(function (s) {
+        var st = document.createElementNS(NS, 'stop');
+        st.setAttribute('offset', s[0]); st.setAttribute('stop-color', s[1]); st.setAttribute('stop-opacity', s[2]);
+        grad.appendChild(st);
+      });
+      defs.appendChild(grad);
+      var g = document.createElementNS(NS, 'g');
+      g.setAttribute('fill', 'none');
+      g.setAttribute('stroke', 'url(#ripplesGlint)');
+      g.setAttribute('stroke-width', '1.4');
+      g.setAttribute('stroke-linecap', 'round');
+      var copies = lines.map(function (l) {
+        var p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', l.el.getAttribute('d'));
+        g.appendChild(p);
+        return p;
+      });
+      svg.appendChild(g);
+      // the band's middle (at half the gradient) runs from before the field's
+      // top-left corner to beyond its bottom-right one
+      var mid = LEN / 2, far = 1440 * ux + 930 * uy, from = -mid - 220, to = far - mid + 220;
+      var start = 0;
+      function step(now) {
+        if (!start) start = now;
+        var t = now - start - DELAY;
+        if (t < 0) { requestAnimationFrame(step); return; }
+        var k = Math.min(1, t / DUR);
+        var e = k * k * (3 - 2 * k);                 // soft start and end
+        var s = from + (to - from) * e;
+        grad.setAttribute('gradientTransform', 'translate(' + (ux * s).toFixed(1) + ' ' + (uy * s).toFixed(1) + ')');
+        for (var i = 0; i < lines.length; i++) {     // follow the lines as they are now
+          var src = lines[i].el, c = copies[i];
+          var d = src.getAttribute('d');
+          if (c.getAttribute('d') !== d) c.setAttribute('d', d);
+          c.style.transformOrigin = src.style.transformOrigin;
+          c.style.transform = src.style.transform;
+        }
+        if (k < 1) requestAnimationFrame(step);
+        else { svg.removeChild(g); defs.removeChild(grad); }
+      }
+      requestAnimationFrame(step);
+    }
+    document.addEventListener('wapny:hero-enter', glint);
 
     /* The Figma lines fade out (gradient stops ≈ 0) where the photo and the
        nav sit on top of them. While that content is still hidden, those
