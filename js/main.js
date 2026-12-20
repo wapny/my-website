@@ -185,312 +185,128 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — smearing wet paint under the cursor
-        The portrait never moves. While the cursor moves over it, the paint
-        in a ≈172 px circle is dragged along with it, stretched and mixed
-        in the direction of the stroke, like a finger on a wet painting;
-        then it settles back by itself in ≈1.8 s. Nothing is added while
-        the mouse rests, and nothing stays.
-
-        How: one WebGL canvas over the whole composite portrait (the card,
-        its masked face layer and the attached Venice piece on the left,
-        redrawn once into a texture exactly as the page shows them). A
-        coarse grid of offsets (8 px cells) is "smudged" by each mouse step
-        on the CPU and fades out exponentially; the shader draws the
-        picture through those offsets, with a few taps along each one to
-        mix the colours like paint. Where the offsets are zero the canvas
-        is transparent and the page itself shows. Touch devices: none.
+     2a. Portrait — a window with a little depth and a soft light on it
+        Over the photo (desktop pointers only, after the hero entrance):
+        - the framed photo tilts a little towards the cursor (≤1.5°
+          around the vertical axis, ≤1.1° around the horizontal one);
+        - inside the frame the picture shifts a few px the other way, so
+          the window seems to have depth (the whole picture together: the
+          face layer moves with it, nothing is animated on its own);
+        - a faint, wide reflection — like light on water — follows the
+          cursor inside the frame, and fades out near the face.
+        The architectural piece laid over the photo's left edge (Venice
+        extension) moves exactly like the photo, so their seam stays whole.
+        The cursor is smoothed; when it leaves, everything settles back to
+        rest in ≈0.9 s. At rest nothing moves. Touch devices and reduced
+        motion: none.
      ------------------------------------------------------------------ */
-  function initSmear() {
-    var card = document.querySelector('.portrait__card');
+  function initPortrait() {
+    var portrait = document.querySelector('.portrait');
+    var card = portrait && portrait.querySelector('.portrait__card');
+    var base = card && card.querySelector(':scope > .portrait__img');
     var head = card && card.querySelector('.portrait__head');
-    var ext = document.querySelector('.venice-ext__raccord');
-    var host = card && card.closest('.hero__inner');
-    var hero = card && card.closest('.hero');
-    if (!card || !host || !hero) return;
+    var raccord = document.querySelector('.venice-ext__raccord');
+    var stones = raccord && raccord.querySelector('img');
+    if (!card || !base || !head) return;
 
-    var R = 86;                          // brush radius, px (≈172 px circle)
-    var G = 8;                           // offset grid cell, px
-    var PAD = 64;                        // room around the portrait, px
-    var M = 44;                          // longest stretch, px
-    var STRENGTH = 0.8;                  // how much of a stroke drags the paint
-    var TAU = 0.4;                       // settling time constant, s (≈1.8 s to rest)
-    var BG = [248 / 255, 250 / 255, 253 / 255];   // --c-hero-bg
+    var TILT_Y = 1.5, TILT_X = 1.1;     // degrees
+    var SHIFT = 4;                       // px, the picture inside the frame
+    var PERSP = 1100;                    // px
+    var FOLLOW = 0.11, SETTLE = 0.2;     // s: smoothing while over / settling back
+    // the face (card px at 1440 wide, Figma): the light keeps off it
+    var FACE_X = 251, FACE_Y = 212, FACE_R = 150;
 
-    var canvas = null, gl = null, prog = null, texImg = null, texField = null;
-    var box = null, nx = 0, ny = 0, off = null, tmp = null, bytes = null;
-    var lastX = 0, lastY = 0, hasLast = false, raf = 0, lastT = 0;
-    var visible = false, active = false, ready = false, failed = false;
+    var glint = document.createElement('div');
+    glint.className = 'portrait__glint';
+    glint.setAttribute('aria-hidden', 'true');
+    card.appendChild(glint);
 
-    function k() { var r = host.getBoundingClientRect(); return { r: r, s: r.width / (host.offsetWidth || r.width || 1) }; }
-    function localRect(el, h) {
-      var r = el.getBoundingClientRect();
-      return { x: (r.left - h.r.left) / h.s, y: (r.top - h.r.top) / h.s, w: r.width / h.s, h: r.height / h.s };
-    }
+    var enabled = false, over = false, raf = 0, lastT = 0;
+    var tx = 0, ty = 0, tl = 0;          // targets: cursor −1…1, light 0…1
+    var x = 0, y = 0, l = 0;             // smoothed
+    var gx = 0.5, gy = 0.5, rect = null;
 
-    // --- the composite portrait, drawn as the page shows it ------------
-    function drawComposite(dpr) {
-      var h = k();
-      var c = localRect(card, h);
-      var e = ext && ext.offsetWidth ? localRect(ext, h) : null;
-      var x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
-      if (e) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w); y1 = Math.max(y1, e.y + e.h); }
-      x0 -= PAD; y0 -= PAD;
-      nx = Math.ceil((x1 + PAD - x0) / G); ny = Math.ceil((y1 + PAD - y0) / G);
-      box = { x: x0, y: y0, w: nx * G, h: ny * G };
-
-      var cv = document.createElement('canvas');
-      cv.width = Math.round(box.w * dpr); cv.height = Math.round(box.h * dpr);
-      var g = cv.getContext('2d');
-      g.scale(dpr, dpr);
-      g.translate(-box.x, -box.y);
-      var imgs = card.querySelectorAll('img');
-      // card: the photo, then the face retouch inside its soft ellipse
-      g.save();
-      g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
-      g.drawImage(imgs[0], c.x - 0.3645 * c.w, c.y - 0.5296 * c.h, 1.4677 * c.w, 1.8136 * c.h);
-      if (head && imgs[1]) {
-        var f = layer(c.w, c.h, dpr, function (lg) {
-          lg.drawImage(imgs[1], -0.3645 * c.w, -0.5296 * c.h, 1.4677 * c.w, 1.8136 * c.h);
-          // face-mask.svg: radial, opaque to 58 %, clear at the rim
-          var mw = 0.2937 * c.w, mh = 0.2342 * c.h;
-          lg.globalCompositeOperation = 'destination-in';
-          lg.translate(0.3953 * c.w + mw / 2, 0.2012 * c.h + mh / 2);
-          lg.scale(mw / 2, mh / 2);
-          var grad = lg.createRadialGradient(0, 0, 0, 0, 0, 1);
-          grad.addColorStop(0, '#fff'); grad.addColorStop(0.58, '#fff'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-          lg.fillStyle = grad;
-          lg.fillRect(-1, -1, 2, 2);
-        });
-        g.drawImage(f, c.x, c.y, c.w, c.h);
-      }
-      g.restore();
-      // the attached Venice piece: its photo under the columns mask
-      var stones = ext && ext.querySelector('img');
-      var maskImg = ext && ext._smearMask;
-      if (e && stones && maskImg && maskImg.complete && maskImg.naturalWidth) {
-        var s = layer(e.w, e.h, dpr, function (lg) {
-          lg.drawImage(stones, -0.011 * e.w, -0.8118 * e.h, 2.9353 * e.w, 2.7801 * e.h);
-          lg.globalCompositeOperation = 'destination-in';
-          lg.drawImage(maskImg, 0, 0, e.w, e.h);
-        });
-        g.drawImage(s, e.x, e.y, e.w, e.h);
-      }
-      return cv;
-    }
-    function layer(w, h, dpr, paint) {
-      var cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
-      var lg = cv.getContext('2d');
-      lg.scale(dpr, dpr);
-      paint(lg);
-      return cv;
-    }
-
-    // --- WebGL -----------------------------------------------------------
-    var VS = 'attribute vec2 p; varying vec2 v;' +
-      'void main(){ v = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }';
-    var FS = 'precision mediump float; varying vec2 v;' +
-      'uniform sampler2D img, field; uniform vec2 size; uniform float m; uniform vec3 bg;' +
-      'vec4 tap(vec2 u){ vec4 c = texture2D(img, u); return vec4(c.rgb * c.a, c.a); }' +
-      'void main(){' +
-      '  vec4 f = texture2D(field, v);' +
-      '  float w = f.b;' +
-      '  if (w < .004) { gl_FragColor = vec4(0.); return; }' +
-      '  vec2 o = (f.rg * 2. - 1.) * m / size;' +
-      // several taps along the stroke: the colours are pulled out and mixed
-      '  vec4 c = tap(v - o) * .34 + tap(v - o * .8) * .24 + tap(v - o * .6) * .18 + tap(v - o * .4) * .14 + tap(v - o * .2) * .10;' +
-      '  float a0 = texture2D(img, v).a;' +
-      '  vec3 rgb = c.rgb + bg * (1. - c.a);' +
-      '  float a = w * max(a0, c.a);' +
-      '  gl_FragColor = vec4(rgb * a, a);' +
-      '}';
-
-    function setup() {
-      if (ready || failed) return ready;
-      canvas = document.createElement('canvas');
-      canvas.className = 'portrait-smear';
-      canvas.setAttribute('aria-hidden', 'true');
-      gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }) ||
-           canvas.getContext('experimental-webgl');
-      if (!gl) { failed = true; return false; }
-      function sh(type, src) {
-        var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-        return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
-      }
-      var vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
-      if (!vs || !fs) { failed = true; return false; }
-      prog = gl.createProgram();
-      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { failed = true; return false; }
-      gl.useProgram(prog);
-      var buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      var loc = gl.getAttribLocation(prog, 'p');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      texImg = mkTex(0); texField = mkTex(1);
-      gl.uniform1i(gl.getUniformLocation(prog, 'img'), 0);
-      gl.uniform1i(gl.getUniformLocation(prog, 'field'), 1);
-      gl.uniform1f(gl.getUniformLocation(prog, 'm'), M);
-      gl.uniform3f(gl.getUniformLocation(prog, 'bg'), BG[0], BG[1], BG[2]);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      host.appendChild(canvas);
-      ready = true;
-      return true;
-    }
-    function mkTex(unit) {
-      var t = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return t;
-    }
-
-    // (re)build the picture and the grid — when a stroke starts from rest
-    function build() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      var src = drawComposite(dpr);
-      canvas.style.left = box.x + 'px';
-      canvas.style.top = box.y + 'px';
-      canvas.style.width = box.w + 'px';
-      canvas.style.height = box.h + 'px';
-      canvas.width = src.width; canvas.height = src.height;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texImg);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      gl.uniform2f(gl.getUniformLocation(prog, 'size'), box.w, box.h);
-      off = new Float32Array(nx * ny * 2);
-      tmp = new Float32Array(nx * ny * 2);
-      bytes = new Uint8Array(nx * ny * 4);
-    }
-
-    // bilinear read of the offset grid at (x, y) px
-    function sample(a, x, y, out) {
-      var gx = clamp(x / G - 0.5, 0, nx - 1), gy = clamp(y / G - 0.5, 0, ny - 1);
-      var i0 = Math.floor(gx), j0 = Math.floor(gy);
-      var i1 = Math.min(i0 + 1, nx - 1), j1 = Math.min(j0 + 1, ny - 1);
-      var fx = gx - i0, fy = gy - j0;
-      for (var c = 0; c < 2; c++) {
-        var a00 = a[(j0 * nx + i0) * 2 + c], a10 = a[(j0 * nx + i1) * 2 + c];
-        var a01 = a[(j1 * nx + i0) * 2 + c], a11 = a[(j1 * nx + i1) * 2 + c];
-        out[c] = (a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy;
-      }
-    }
-    var smp = [0, 0];
-
-    // one smudge step: the brush at (cx, cy) moves by (dx, dy). The paint
-    // under it is carried along: offset(x) ← offset(x − d·w) + d·w.
-    function smudge(cx, cy, dx, dy) {
-      // copy only the rows under the brush (and one either side) as the source
-      var i0 = Math.max(0, Math.floor((cx - R) / G)), i1 = Math.min(nx - 1, Math.ceil((cx + R) / G));
-      var j0 = Math.max(0, Math.floor((cy - R) / G)), j1 = Math.min(ny - 1, Math.ceil((cy + R) / G));
-      var a = Math.max(0, j0 - 1) * nx * 2, b = Math.min(ny, j1 + 2) * nx * 2;
-      tmp.set(off.subarray(a, b), a);
-      for (var j = j0; j <= j1; j++) {
-        for (var i = i0; i <= i1; i++) {
-          var x = (i + 0.5) * G, y = (j + 0.5) * G;
-          var q = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (R * R);
-          if (q >= 1) continue;
-          var w = (1 - q) * (1 - q) * STRENGTH;
-          var mx = dx * w, my = dy * w;
-          sample(tmp, x - mx, y - my, smp);
-          var ox = smp[0] + mx, oy = smp[1] + my;
-          var len = Math.sqrt(ox * ox + oy * oy);
-          if (len > M) { ox *= M / len; oy *= M / len; }
-          var n = (j * nx + i) * 2;
-          off[n] = ox; off[n + 1] = oy;
-        }
-      }
-    }
-
-    function frame(now) {
-      raf = 0;
-      var dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.016;
-      lastT = now;
-      var decay = Math.exp(-dt / TAU), max = 0;
-      for (var n = 0, p = 0; n < off.length; n += 2, p += 4) {
-        var ox = off[n] * decay, oy = off[n + 1] * decay;
-        off[n] = ox; off[n + 1] = oy;
-        var len = Math.sqrt(ox * ox + oy * oy);
-        if (len > max) max = len;
-        bytes[p] = clamp(Math.round((0.5 + ox / (2 * M)) * 255), 0, 255);
-        bytes[p + 1] = clamp(Math.round((0.5 + oy / (2 * M)) * 255), 0, 255);
-        bytes[p + 2] = clamp(Math.round(len / 5 * 255), 0, 255);   // visible from ≈0 to 5 px of stretch
-        bytes[p + 3] = 255;
-      }
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, texField);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, nx, ny, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (max > 0.25) {
-        raf = requestAnimationFrame(frame);
-      } else {                           // settled: back to the page itself
-        off.fill(0);
-        canvas.style.visibility = 'hidden';
-        visible = false;
-        lastT = 0;
-      }
-    }
-
-    function over(cx, cy) {
-      var r = card.getBoundingClientRect();
-      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return true;
-      if (!ext) return false;
-      var e = ext.getBoundingClientRect();
-      return e.width > 0 && cx >= e.left + e.width * 0.45 && cx <= e.right && cy >= e.top && cy <= e.bottom;
-    }
+    function canRun() { return finePointer.matches && !reducedMotion.matches; }
 
     function onMove(e) {
-      if (e.pointerType && e.pointerType !== 'mouse') return;
-      if (root.classList.contains('intro-on')) return;
-      if (!over(e.clientX, e.clientY)) { hasLast = false; return; }
-      if (!setup()) return;
-      if (!visible) { build(); canvas.style.visibility = 'visible'; visible = true; }
-      var h = k();
-      var x = (e.clientX - h.r.left) / h.s - box.x, y = (e.clientY - h.r.top) / h.s - box.y;
-      if (hasLast) {
-        var dx = x - lastX, dy = y - lastY;
-        var steps = Math.min(12, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 6));
-        for (var s = 1; s <= steps; s++) {
-          smudge(lastX + dx * (s - 1) / steps, lastY + dy * (s - 1) / steps, dx / steps, dy / steps);
-        }
-      }
-      lastX = x; lastY = y; hasLast = true;
-      if (!raf) raf = requestAnimationFrame(frame);
+      if (!enabled || !canRun()) return;
+      rect = card.getBoundingClientRect();
+      var u = (e.clientX - rect.left) / rect.width, v = (e.clientY - rect.top) / rect.height;
+      if (u < 0 || u > 1 || v < 0 || v > 1) { leave(); return; }
+      over = true;
+      tx = u * 2 - 1; ty = v * 2 - 1;
+      // the light is a little fainter near the face, gone right over it
+      var dx = u * 463 - FACE_X, dy = v * 666 - FACE_Y;
+      var d = Math.sqrt(dx * dx + dy * dy) / FACE_R;
+      tl = clamp((d - 0.55) / 0.6, 0, 1);
+      start();
     }
-    function onLeave() { hasLast = false; }
+    function leave() {
+      if (!over) return;
+      over = false; tx = 0; ty = 0; tl = 0;
+      start();
+    }
 
-    function update() {
-      var want = finePointer.matches && !reducedMotion.matches;
-      if (want === active) return;
-      active = want;
-      if (want) {
-        if (ext && !ext._smearMask) {      // the columns mask, as an image for the canvas
-          var mi = new Image();
-          mi.src = 'assets/stones-columns-mask.png';
-          ext._smearMask = mi;
-        }
-        hero.addEventListener('pointermove', onMove, { passive: true });
-        hero.addEventListener('pointerleave', onLeave);
-      } else {
-        hero.removeEventListener('pointermove', onMove);
-        hero.removeEventListener('pointerleave', onLeave);
-        hasLast = false;
-        if (off) off.fill(0);
-      }
+    function start() {
+      if (!raf) { lastT = 0; raf = requestAnimationFrame(tick); }
     }
-    update();
-    finePointer.addEventListener && finePointer.addEventListener('change', update);
-    reducedMotion.addEventListener && reducedMotion.addEventListener('change', update);
+    function tick(now) {
+      raf = 0;
+      var dt = lastT ? Math.min((now - lastT) / 1000, 0.05) : 0.016;
+      lastT = now;
+      var k = 1 - Math.exp(-dt / (over ? FOLLOW : SETTLE));
+      x += (tx - x) * k; y += (ty - y) * k; l += (tl - l) * k;
+      if (over) { gx += ((tx + 1) / 2 - gx) * k; gy += ((ty + 1) / 2 - gy) * k; }
+      apply();
+      var still = Math.abs(tx - x) < 0.001 && Math.abs(ty - y) < 0.001 && Math.abs(tl - l) < 0.002;
+      if (still && !over) { x = y = l = 0; apply(); return; }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function apply() {
+      var rot = 'perspective(' + PERSP + 'px) rotateX(' + (-y * TILT_X).toFixed(3) + 'deg) rotateY(' + (x * TILT_Y).toFixed(3) + 'deg)';
+      var sx = (-x * SHIFT).toFixed(2), sy = (-y * SHIFT).toFixed(2);
+      var shift = 'translate(' + sx + 'px, ' + sy + 'px)';
+      var rest = !x && !y;
+      card.style.transform = rest ? '' : rot;
+      base.style.transform = head.style.transform = rest ? '' : shift;
+      if (raccord) {
+        // the same movement, about the same point (the centre of the photo)
+        raccord.style.transformOrigin = originX.toFixed(1) + 'px ' + originY.toFixed(1) + 'px';
+        raccord.style.transform = rest ? '' : rot;
+        if (stones) stones.style.transform = rest ? '' : shift;
+      }
+      glint.style.opacity = (l * 0.9).toFixed(3);
+      glint.style.setProperty('--gx', (gx * 100).toFixed(2) + '%');
+      glint.style.setProperty('--gy', (gy * 100).toFixed(2) + '%');
+    }
+
+    // where the photo's centre lies in the raccord's own box, measured at rest
+    var originX = 0, originY = 0;
+    function measure() {
+      if (!raccord || x || y) return;
+      var c = card.getBoundingClientRect(), r = raccord.getBoundingClientRect();
+      var k = raccord.offsetWidth ? r.width / raccord.offsetWidth : 1;   // the hero may be scaled
+      originX = (c.left + c.width / 2 - r.left) / k;
+      originY = (c.top + c.height / 2 - r.top) / k;
+    }
+
+    function enable() {
+      if (enabled) return;
+      enabled = true;
+      measure();
+      card.addEventListener('mouseenter', measure);
+      card.addEventListener('mousemove', onMove);
+      card.addEventListener('mouseleave', leave);
+      window.addEventListener('resize', function () { if (!x && !y) measure(); });
+    }
+
+    // only once the hero entrance is over (the portrait arrives ≈3.8 s in)
+    if (root.classList.contains('intro-on')) {
+      document.addEventListener('wapny:hero-enter', function () { setTimeout(enable, 4200); });
+    } else {
+      enable();
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -928,7 +744,7 @@
 
   initIntro();
   initAccordion();
-  initSmear();
+  initPortrait();
   initRipples();
   initLayers();
   initForm();
