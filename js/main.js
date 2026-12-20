@@ -185,26 +185,27 @@
   }
 
   /* ------------------------------------------------------------------
-     2a. Portrait — smearing wet paint under the cursor
-        The portrait never moves. While the cursor moves over it, the paint
-        in a ≈224 px circle is dragged along with it — stretched up to 80 px
-        and mixed in the direction of the stroke, like a wet brush or a
-        finger through fresh paint — and where it is pulled furthest it
-        thins into milky white and grey streaks, like paint turning into
-        cloudy water. Each smeared spot holds for ≈0.9 s, then flows back
-        together into the sharp photo over ≈1 s. Nothing is added while the
-        mouse rests, and nothing stays.
+     2a. Portrait — a living surface under water
+        The portrait never moves. While the cursor moves over it, it is as
+        if a sheet of clear water lay on the photo and the cursor ran
+        through it: waves spread from its path across the whole composite
+        picture and bend what lies under them — the features and the
+        background swim and refract, with a little light on the crests —
+        and the water right at the cursor draws the picture along with it,
+        so it flows after the movement. When the cursor stops or leaves,
+        the water calms and the photo comes back sharp, cleanly, in about
+        1.5 s. Over the face the bending is softer, so it stays readable.
 
         How: one WebGL canvas over the whole composite portrait (the card,
         its masked face layer and the attached Venice piece on the left,
-        redrawn once into a texture exactly as the page shows them). A
-        coarse grid of offsets (8 px cells) is "smudged" by each mouse step
-        on the CPU; each cell remembers when it was last touched and fades
-        back after a hold. The shader draws the picture through those
-        offsets, with taps along each one to mix the colours like paint,
-        and a streaked milky wash where the stretch is long. Where the
-        offsets are zero the canvas is transparent and the page itself
-        shows. Touch devices and reduced motion: none.
+        redrawn once into a texture exactly as the page shows them). On a
+        coarse grid (8 px cells) the CPU runs a damped wave equation — the
+        cursor presses soft dents into it along its path — and a small drag
+        field. The shader looks the picture up through the slope of the
+        water plus the drag, and lights the slope a little. Where the water
+        is flat the canvas shows the picture exactly as the page does; once
+        all is calm it is hidden and the page itself shows. Touch devices and
+        reduced motion: none.
      ------------------------------------------------------------------ */
   function initSmear() {
     var card = document.querySelector('.portrait__card');
@@ -214,16 +215,24 @@
     var hero = card && card.closest('.hero');
     if (!card || !host || !hero) return;
 
-    var R = 112;                         // brush radius, px (≈224 px circle)
-    var G = 8;                           // offset grid cell, px
+    var G = 8;                           // grid cell, px
     var PAD = 64;                        // room around the portrait, px
-    var M = 80;                          // longest stretch, px
-    var STRENGTH = 1;                    // how much of a stroke drags the paint
-    var HOLD = 0.9, TAU = 0.26;          // s: a smear holds, then settles (≈1.8 s in all)
+    var M = 22;                          // longest displacement, px
+    var RD = 26;                         // radius of a dent, px
+    var DENT = 0.45;                     // dent depth per px of cursor travel
+    var HMAX = 20;                       // deepest the water may be pressed
+    var REFR = 3.4;                      // px of displacement per unit of slope
+    var DAMP = 0.955;                    // wave damping per step
+    var RIM = 6;                         // cells of still water at the rim (no echoes)
+    var STEP = 1 / 60;                   // wave step, s
+    var R = 72, DRAG = 0.35, DM = 22;    // the pull right at the cursor: radius, share, max px
+    var TAU = 0.35;                      // the pull settles, s
+    var FACE_SOFT = 0.7;                 // share of the bending taken away over the face
     var BG = [248 / 255, 250 / 255, 253 / 255];   // --c-hero-bg
 
     var canvas = null, gl = null, prog = null, texImg = null, texField = null;
-    var box = null, nx = 0, ny = 0, off = null, tmp = null, bytes = null, age = null;
+    var box = null, cbox = null, nx = 0, ny = 0, off = null, tmp = null, bytes = null;
+    var hc = null, hp = null, hs = null, hb = null, face = null, damp = null, acc = 0;
     var lastX = 0, lastY = 0, hasLast = false, raf = 0, lastT = 0;
     var visible = false, active = false, ready = false, failed = false;
 
@@ -237,6 +246,7 @@
     function drawComposite(dpr) {
       var h = k();
       var c = localRect(card, h);
+      cbox = c;
       var e = ext && ext.offsetWidth ? localRect(ext, h) : null;
       var x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
       if (e) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w); y1 = Math.max(y1, e.y + e.h); }
@@ -300,33 +310,18 @@
       'vec4 tap(vec2 u){ vec4 c = texture2D(img, u); return vec4(c.rgb * c.a, c.a); }' +
       'void main(){' +
       '  vec4 f = texture2D(field, v);' +
-      '  float w = f.b;' +
-      '  if (w < .004) { gl_FragColor = vec4(0.); return; }' +
-      '  vec2 d = f.rg * 2. - 1.;' +
-      '  float k = length(d);' +                       // 0…1 of the longest stretch
-      '  vec2 o = d * m / size;' +
-      // taps along the stroke: the colours are pulled out and mixed
-      '  vec4 c = vec4(0.); float ws = 0.;' +
-      '  for (int i = 0; i < 14; i++) {' +
-      '    float t = float(i) / 13.;' +                 // from the far end of the stroke back to here
-      '    float wt = .35 + t * t;' +
-      '    c += tap(v - o * (1. - t * .92)) * wt; ws += wt;' +
-      '  }' +
-      '  c /= ws;' +
-      '  float a0 = texture2D(img, v).a;' +
+      '  vec2 o = (f.rg * 2. - 1.) * m / size;' +
+      // the picture seen through the water: mostly sharp, a touch softened
+      '  vec4 c = tap(v - o) * .6 + tap(v - o * .97) * .2 + tap(v - o * 1.03) * .2;' +
+      '  vec4 c0 = tap(v);' +
+      '  float a0 = c0.a;' +
+      // where the bent look-up falls outside the picture, keep the picture as it is
+      '  c += c0 * (1. - c.a);' +
       '  vec3 rgb = c.rgb + bg * (1. - c.a);' +
-      // bristle streaks along the stroke, and the milky wash where it is long
-      '  vec2 dir = k > .001 ? d / k : vec2(1., 0.);' +
-      '  vec2 px = v * size;' +
-      '  float across = dot(px, vec2(-dir.y, dir.x));' +
-      '  float along = dot(px, dir);' +
-      '  float s = .5 + .25 * sin(across * .061 + sin(along * .021) * 1.6)' +
-      '             + .15 * sin(across * .137 + 2.1 + sin(along * .013) * 2.3)' +
-      '             + .1 * sin(across * .29 + 4.4);' +
-      '  vec3 milk = mix(vec3(.8, .815, .83), vec3(.965, .97, .975), s);' +
-      '  float wash = smoothstep(.2, .95, k) * (.2 + .16 * s);' +
-      '  rgb = mix(rgb, milk, wash);' +
-      '  float a = w * max(a0, max(c.a, wash * .9));' +
+      // light on the slopes: crests a little brighter, troughs a little deeper
+      '  float lt = f.a * 2. - 1.;' +
+      '  rgb = lt > 0. ? mix(rgb, vec3(1.), lt * .2) : rgb * (1. + lt * .14);' +
+      '  float a = a0;' +
       '  gl_FragColor = vec4(rgb * a, a);' +
       '}';
 
@@ -376,7 +371,7 @@
       return t;
     }
 
-    // (re)build the picture and the grid — when a stroke starts from rest
+    // (re)build the picture and the grids — when the water starts from rest
     function build() {
       var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       var src = drawComposite(dpr);
@@ -393,10 +388,33 @@
       off = new Float32Array(nx * ny * 2);
       tmp = new Float32Array(nx * ny * 2);
       bytes = new Uint8Array(nx * ny * 4);
-      age = new Float32Array(nx * ny);
+      hc = new Float32Array(nx * ny);
+      hp = new Float32Array(nx * ny);
+      hs = new Float32Array(nx * ny);
+      hb = new Float32Array(nx * ny);
+      // where the face is (as face-mask.svg places it): bend it less there
+      face = new Float32Array(nx * ny);
+      var fx = cbox.x - box.x + 0.5422 * cbox.w, fy = cbox.y - box.y + 0.3183 * cbox.h;
+      var rx = 0.19 * cbox.w, ry = 0.15 * cbox.h;
+      for (var j = 0; j < ny; j++) {
+        for (var i = 0; i < nx; i++) {
+          var ex = ((i + 0.5) * G - fx) / rx, ey = ((j + 0.5) * G - fy) / ry;
+          var d = Math.sqrt(ex * ex + ey * ey);
+          face[j * nx + i] = d < 1 ? 1 : d > 1.7 ? 0 : 1 - (d - 1) / 0.7;
+        }
+      }
+      // the water calms towards the rim, so waves fade out there instead of echoing
+      damp = new Float32Array(nx * ny);
+      for (var jj = 0; jj < ny; jj++) {
+        for (var ii = 0; ii < nx; ii++) {
+          var e = Math.min(ii, jj, nx - 1 - ii, ny - 1 - jj) / RIM;
+          damp[jj * nx + ii] = DAMP * (e >= 1 ? 1 : 0.82 + 0.18 * e);
+        }
+      }
+      acc = 0;
     }
 
-    // bilinear read of the offset grid at (x, y) px
+    // bilinear read of the drag grid at (x, y) px
     function sample(a, x, y, out) {
       var gx = clamp(x / G - 0.5, 0, nx - 1), gy = clamp(y / G - 0.5, 0, ny - 1);
       var i0 = Math.floor(gx), j0 = Math.floor(gy);
@@ -410,10 +428,9 @@
     }
     var smp = [0, 0];
 
-    // one smudge step: the brush at (cx, cy) moves by (dx, dy). The paint
-    // under it is carried along: offset(x) ← offset(x − d·w) + d·w.
-    function smudge(cx, cy, dx, dy) {
-      // copy only the rows under the brush (and one either side) as the source
+    // the water right at the cursor (at cx, cy, moving by dx, dy) carries
+    // the picture a little way along: offset(x) ← offset(x − d·w) + d·w
+    function drag(cx, cy, dx, dy) {
       var i0 = Math.max(0, Math.floor((cx - R) / G)), i1 = Math.min(nx - 1, Math.ceil((cx + R) / G));
       var j0 = Math.max(0, Math.floor((cy - R) / G)), j1 = Math.min(ny - 1, Math.ceil((cy + R) / G));
       var a = Math.max(0, j0 - 1) * nx * 2, b = Math.min(ny, j1 + 2) * nx * 2;
@@ -423,16 +440,55 @@
           var x = (i + 0.5) * G, y = (j + 0.5) * G;
           var q = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (R * R);
           if (q >= 1) continue;
-          var w = (1 - q) * (1 - q) * STRENGTH;
+          var w = (1 - q) * (1 - q) * DRAG;
           var mx = dx * w, my = dy * w;
           sample(tmp, x - mx, y - my, smp);
           var ox = smp[0] + mx, oy = smp[1] + my;
           var len = Math.sqrt(ox * ox + oy * oy);
-          if (len > M) { ox *= M / len; oy *= M / len; }
+          if (len > DM) { ox *= DM / len; oy *= DM / len; }
           var n = (j * nx + i) * 2;
           off[n] = ox; off[n + 1] = oy;
-          if (w > 0.08) age[j * nx + i] = 0;      // freshly smeared: hold again
         }
+      }
+    }
+
+    // a soft dent in the water at (cx, cy) px, with the water it pushes
+    // aside as a low rim around it — no water is lost, so the picture as a
+    // whole never shifts, only bends locally
+    function dent(cx, cy, depth) {
+      var r = RD / G, reach = Math.ceil(r * 4.6);
+      var ci = cx / G - 0.5, cj = cy / G - 0.5;
+      var i0 = Math.max(1, Math.floor(ci - reach)), i1 = Math.min(nx - 2, Math.ceil(ci + reach));
+      var j0 = Math.max(1, Math.floor(cj - reach)), j1 = Math.min(ny - 2, Math.ceil(cj + reach));
+      for (var j = j0; j <= j1; j++) {
+        for (var i = i0; i <= i1; i++) {
+          var q = ((i - ci) * (i - ci) + (j - cj) * (j - cj)) / (r * r);
+          if (q > 21) continue;
+          var n = j * nx + i;
+          var room = 1 - Math.min(1, Math.abs(hc[n]) / HMAX);   // softer as it deepens
+          hc[n] -= depth * (Math.exp(-q) - 0.25 * Math.exp(-q / 4)) * room;
+        }
+      }
+    }
+
+    // one step of the damped wave equation (the rim stays still)
+    function wave() {
+      for (var j = 1; j < ny - 1; j++) {
+        for (var i = 1, n = j * nx + 1; i < nx - 1; i++, n++) {
+          hp[n] = ((hc[n - 1] + hc[n + 1] + hc[n - nx] + hc[n + nx]) * 0.5 - hp[n]) * damp[n];
+        }
+      }
+      var t = hc; hc = hp; hp = t;
+    }
+
+    // a smooth copy of the water ([1 2 1] both ways), for clean slopes
+    function smooth() {
+      var j, i, n;
+      for (j = 0; j < ny; j++) {
+        for (i = 1, n = j * nx + 1; i < nx - 1; i++, n++) hb[n] = (hc[n - 1] + 2 * hc[n] + hc[n + 1]) * 0.25;
+      }
+      for (j = 1; j < ny - 1; j++) {
+        for (i = 0, n = j * nx; i < nx; i++, n++) hs[n] = (hb[n - nx] + 2 * hb[n] + hb[n + nx]) * 0.25;
       }
     }
 
@@ -440,19 +496,32 @@
       raf = 0;
       var dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.016;
       lastT = now;
-      var slow = Math.exp(-dt / 6), fast = Math.exp(-dt / TAU), max = 0;
-      for (var n = 0, p = 0; n < off.length; n += 2, p += 4) {
-        var ag = age[n >> 1] += dt;
-        // held for a moment (barely easing), then flowing back together
-        var decay = ag < HOLD ? slow : fast;
-        var ox = off[n] * decay, oy = off[n + 1] * decay;
-        off[n] = ox; off[n + 1] = oy;
-        var len = Math.sqrt(ox * ox + oy * oy);
-        if (len > max) max = len;
-        bytes[p] = clamp(Math.round((0.5 + ox / (2 * M)) * 255), 0, 255);
-        bytes[p + 1] = clamp(Math.round((0.5 + oy / (2 * M)) * 255), 0, 255);
-        bytes[p + 2] = clamp(Math.round(len / 5 * 255), 0, 255);   // visible from ≈0 to 5 px of stretch
-        bytes[p + 3] = 255;
+      acc += dt;
+      var steps = 0;
+      while (acc >= STEP && steps < 4) { wave(); acc -= STEP; steps++; }
+      if (steps === 4) acc = 0;
+      smooth();
+      var decay = Math.exp(-dt / TAU), max = 0, hmax = 0;
+      for (var j = 0, n = 0; j < ny; j++) {
+        for (var i = 0; i < nx; i++, n++) {
+          var o = n * 2, p = n * 4;
+          var ox = off[o] * decay, oy = off[o + 1] * decay;
+          off[o] = ox; off[o + 1] = oy;
+          var sx = i > 0 && i < nx - 1 ? (hs[n + 1] - hs[n - 1]) * 0.5 : 0;
+          var sy = j > 0 && j < ny - 1 ? (hs[n + nx] - hs[n - nx]) * 0.5 : 0;
+          var f = 1 - FACE_SOFT * face[n];
+          var tx = (ox + sx * REFR) * f, ty = (oy + sy * REFR) * f;
+          var len = Math.sqrt(tx * tx + ty * ty);
+          if (len > M) { tx *= M / len; ty *= M / len; len = M; }
+          if (len > max) max = len;
+          var ah = Math.abs(hc[n]);
+          if (ah > hmax) hmax = ah;
+          var lt = clamp(-(sx * 0.6 + sy * 0.8) / 7, -1, 1) * f;
+          bytes[p] = clamp(Math.round((0.5 + tx / (2 * M)) * 255), 0, 255);
+          bytes[p + 1] = clamp(Math.round((0.5 + ty / (2 * M)) * 255), 0, 255);
+          bytes[p + 2] = 255;            // the whole canvas shows while the water moves
+          bytes[p + 3] = clamp(Math.round((0.5 + lt * 0.5) * 255), 0, 255);
+        }
       }
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, texField);
@@ -460,14 +529,25 @@
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (max > 0.25) {
+      if (max > 0.25 || hmax > 2) {
         raf = requestAnimationFrame(frame);
-      } else {                           // settled: back to the page itself
-        off.fill(0);
+      } else {                           // calm: back to the page itself
+        off.fill(0); hc.fill(0); hp.fill(0);
         canvas.style.visibility = 'hidden';
         visible = false;
         lastT = 0;
       }
+    }
+
+    // the portrait and the Venice piece have finished floating in (the
+    // canvas is placed where they are when the water starts)
+    function settled() {
+      var els = [card.closest('.portrait'), ext && ext.closest('.venice-ext')];
+      for (var i = 0; i < els.length; i++) {
+        var a = els[i] && els[i].getAnimations ? els[i].getAnimations() : [];
+        for (var j = 0; j < a.length; j++) if (a[j].playState === 'running') return false;
+      }
+      return true;
     }
 
     function over(cx, cy) {
@@ -482,21 +562,35 @@
       if (e.pointerType && e.pointerType !== 'mouse') return;
       if (root.classList.contains('intro-on')) return;
       if (!over(e.clientX, e.clientY)) { hasLast = false; return; }
+      if (!visible && !settled()) return;
       if (!setup()) return;
       if (!visible) { build(); canvas.style.visibility = 'visible'; visible = true; }
       var h = k();
       var x = (e.clientX - h.r.left) / h.s - box.x, y = (e.clientY - h.r.top) / h.s - box.y;
       if (hasLast) {
         var dx = x - lastX, dy = y - lastY;
-        var steps = Math.min(12, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 6));
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        var steps = Math.min(12, Math.ceil(dist / 6));
         for (var s = 1; s <= steps; s++) {
-          smudge(lastX + dx * (s - 1) / steps, lastY + dy * (s - 1) / steps, dx / steps, dy / steps);
+          var px = lastX + dx * (s - 1) / steps, py = lastY + dy * (s - 1) / steps;
+          drag(px, py, dx / steps, dy / steps);
+          dent(px, py, DENT * Math.min(dist / steps, 10));
         }
       }
       lastX = x; lastY = y; hasLast = true;
       if (!raf) raf = requestAnimationFrame(frame);
     }
     function onLeave() { hasLast = false; }
+    // the layout changed under the water: calm it at once (it is rebuilt
+    // where the portrait now is on the next stroke)
+    function onResize() {
+      if (!visible) return;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; lastT = 0; hasLast = false;
+      off.fill(0); hc.fill(0); hp.fill(0);
+      canvas.style.visibility = 'hidden';
+      visible = false;
+    }
 
     function update() {
       var want = finePointer.matches && !reducedMotion.matches;
@@ -510,11 +604,14 @@
         }
         hero.addEventListener('pointermove', onMove, { passive: true });
         hero.addEventListener('pointerleave', onLeave);
+        window.addEventListener('resize', onResize);
       } else {
         hero.removeEventListener('pointermove', onMove);
         hero.removeEventListener('pointerleave', onLeave);
+        window.removeEventListener('resize', onResize);
+        onResize();
         hasLast = false;
-        if (off) off.fill(0);
+        if (off) { off.fill(0); hc.fill(0); hp.fill(0); }
       }
     }
     update();

@@ -509,8 +509,8 @@ a { color: inherit; }
           mask-size: calc(136 * var(--u)) calc(156 * var(--u));
 }
 
-/* Paint smear over the portrait (js/main.js → initSmear): a WebGL canvas,
-   transparent wherever nothing is smeared, hidden while at rest */
+/* Water over the portrait (js/main.js → initSmear): a WebGL canvas that
+   shows the photo bent by waves while the cursor stirs it; hidden at rest */
 .portrait-smear {
   position: absolute;
   pointer-events: none;
